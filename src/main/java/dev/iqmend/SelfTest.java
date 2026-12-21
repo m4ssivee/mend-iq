@@ -75,6 +75,19 @@ public final class SelfTest {
                 check(needed != null && needed[0] == 0, "full boots need nothing");
                 log("SHOT hud");
             }
+            case 110 -> {
+                check(java.util.Arrays.asList(minecraft.options.keyMappings).contains(MendingInfoClient.OPEN_MENU),
+                        "open-menu key is in Controls");
+                check(java.util.Arrays.asList(minecraft.options.keyMappings).contains(MendingInfoClient.TOGGLE),
+                        "toggle key is in Controls");
+                check(!net.minecraft.client.resources.language.I18n.get("key.iq_mend.open_menu").startsWith("key."), "key name translated");
+                log("open key = " + MendingInfoClient.OPEN_MENU.getTranslatedKeyMessage().getString());
+                net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.getKey("key.keyboard.i"));
+            }
+            case 115 -> {
+                check(screen(minecraft) instanceof MendIqScreen, "pressing I opens the menu");
+                minecraft.setScreen(null);
+            }
             case 140 -> {
                 minecraft.setScreen(new InventoryScreen(player));
                 }

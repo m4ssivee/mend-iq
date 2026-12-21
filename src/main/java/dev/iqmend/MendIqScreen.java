@@ -322,14 +322,8 @@ final class MendIqScreen extends dev.iqmend.compat.InputScreen {
     }
 
     private String keyLabel() {
-        if (config.toggleKey != null) {
-            try {
-                return "Key: " + InputConstants.getKey(config.toggleKey).getDisplayName().getString();
-            } catch (RuntimeException invalid) {
-                config.toggleKey = null;
-            }
-        }
-        return "Toggle key: none";
+        if (MendingInfoClient.TOGGLE.isUnbound()) return "Toggle key: none";
+        return "Key: " + MendingInfoClient.TOGGLE.getTranslatedKeyMessage().getString();
     }
 
     private double dx(double mouseX) {
@@ -724,7 +718,7 @@ final class MendIqScreen extends dev.iqmend.compat.InputScreen {
     @Override
     public boolean keyPressed(KeyEvent input) {
         if (!binding) return super.keyPressed(input);
-        config.toggleKey = input.key() == InputConstants.KEY_ESCAPE ? null : MendingInfoClient.keyName(input);
+        MendingInfoClient.bindToggle(input.key() == InputConstants.KEY_ESCAPE ? InputConstants.UNKNOWN : MendingInfoClient.key(input));
         binding = false;
         keyButton.label = keyLabel();
         return true;

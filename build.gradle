@@ -87,6 +87,7 @@ stonecutter.replacements.regex(unobf) {
 // 26.2 moved the open screen and overlay into Minecraft.gui, and dyes into Items.DYE.
 stonecutter.replacements.regex(stonecutter.current.parsed >= '26.2') {
     replace('minecraft\\.setScreen\\(', 'minecraft.gui.setScreen(', '(?!)', '')
+    replace('client\\.setScreen\\(', 'client.gui.setScreen(', '(?!)', '')
     replace('client\\.screen\\ ', 'client.gui.screen() ', '(?!)', '')
     replace('client\\.getOverlay\\(\\)', 'client.gui.overlay()', '(?!)', '')
     replace('client\\.gui\\.setOverlayMessage\\(', 'client.gui.hud.setOverlayMessage(', '(?!)', '')
@@ -94,7 +95,7 @@ stonecutter.replacements.regex(stonecutter.current.parsed >= '26.2') {
 }
 
 // Mixins that only exist on some versions.
-def clientMixins = ['InventoryScreenMixin', 'HandledScreenMixin', 'SpriteContentsAccessor', 'KeyboardMixin', 'MinecraftClientMixin']
+def clientMixins = ['InventoryScreenMixin', 'HandledScreenMixin', 'SpriteContentsAccessor', 'MinecraftClientMixin']
 if (stonecutter.current.parsed >= '1.21.6') clientMixins += 'DrawContextAccessor'
 
 processResources {

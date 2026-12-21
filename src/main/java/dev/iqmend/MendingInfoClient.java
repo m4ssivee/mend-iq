@@ -2,6 +2,12 @@ package dev.iqmend;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+//? if >=26.1 {
+/*import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+*///?} else {
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+//?}
+import net.minecraft.client.KeyMapping;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 //? if >=1.21.6 {
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -34,21 +40,71 @@ public final class MendingInfoClient implements ClientModInitializer {
         LOADOUT.update(enabled ? Minecraft.getInstance().player : null);
     }
 
-    public static void onKeyPress(KeyEvent input) {
-        if (config == null || config.toggleKey == null || !config.toggleKey.equals(keyName(input))) return;
+    // Vanilla key binds (Options > Controls > Key Binds > Mend IQ).
+    static final KeyMapping OPEN_MENU = key("key.iq_mend.open_menu", InputConstants.KEY_I);
+    static final KeyMapping TOGGLE = key("key.iq_mend.toggle", InputConstants.UNKNOWN.getValue());
+
+    private static KeyMapping key(String name, int code) {
+        //? if >=1.21.9 {
+        var mapping = new KeyMapping(name, code, Category.MEND_IQ);
+        //?} else {
+        /*var mapping = new KeyMapping(name, code, "key.categories.iq_mend");
+        *///?}
+        //? if >=26.1 {
+        /*return KeyMappingHelper.registerKeyMapping(mapping);
+        *///?} else {
+        return KeyBindingHelper.registerKeyBinding(mapping);
+        //?}
+    }
+
+    //? if >=1.21.9 {
+    private static final class Category {
+        static final KeyMapping.Category MEND_IQ = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("iq_mend", "main"));
+    }
+    //?}
+
+    /** Binds the toggle key from the menu, as the Controls screen would. */
+    static void bindToggle(InputConstants.Key key) {
         var client = Minecraft.getInstance();
-        if (client.player == null || client.screen != null || client.getOverlay() != null) return;
+        TOGGLE.setKey(key);
+        KeyMapping.resetMapping();
+        client.options.save();
+    }
+
+    private static boolean migrated;
+
+    private static void handleKeys(Minecraft client) {
+        if (!migrated && client.options != null) {
+            migrated = true;
+            // Older configs kept the toggle key themselves: move it into the vanilla binding once.
+            if (config.toggleKey != null) {
+                try {
+                    bindToggle(InputConstants.getKey(config.toggleKey));
+                } catch (RuntimeException ignored) {
+                }
+                config.toggleKey = null;
+                config.save();
+            }
+        }
+        while (OPEN_MENU.consumeClick()) {
+            if (client.player != null) client.setScreen(new MendIqScreen(null));
+        }
+        while (TOGGLE.consumeClick()) toggle(client);
+    }
+
+    private static void toggle(Minecraft client) {
+        if (client.player == null) return;
         setEnabled(!config.enabled);
         config.save();
         String message = config.enabled ? "Mend IQ: On" : "Mend IQ: Off";
         client.gui.setOverlayMessage(Component.literal(message), false);
     }
 
-    static String keyName(KeyEvent input) {
+    static InputConstants.Key key(KeyEvent input) {
         //? if >=1.21.9 {
-        return InputConstants.getKey(input).getName();
+        return InputConstants.getKey(input);
         //?} else {
-        /*return InputConstants.getKey(input.key(), input.scancode()).getName();
+        /*return InputConstants.getKey(input.key(), input.scancode());
         *///?}
     }
 
@@ -62,6 +118,7 @@ public final class MendingInfoClient implements ClientModInitializer {
             }
         }
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            handleKeys(client);
             if (config.enabled) {
                 LOADOUT.update(client.player);
                 SmartMend.tick(client);
