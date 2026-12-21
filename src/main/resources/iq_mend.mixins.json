@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.iqmend.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["InventoryScreenMixin", "HandledScreenMixin", "SpriteContentsAccessor", "KeyboardMixin", "MinecraftClientMixin", "DrawContextAccessor"],
+  "injectors": { "defaultRequire": 1 }
+}

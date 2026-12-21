@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.iqmend.testmixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["WindowViewportAccess", "KeyboardAccess"],
+  "injectors": { "defaultRequire": 1 }
+}
