@@ -1,19 +1,19 @@
 package dev.iqmend;
 
-import net.minecraft.enchantment.Enchantments;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 
 final class MendingPlan {
     private static final int DURABILITY_PER_BOTTLE = 14;
     private static final int TIE_TOLERANCE = 3;
 
-    static int carriedBottles(PlayerInventory inventory) {
-        var offhand = inventory.getStack(PlayerInventory.OFF_HAND_SLOT);
-        int count = offhand.isOf(Items.EXPERIENCE_BOTTLE) ? offhand.getCount() : 0;
-        for (var stack : inventory.getMainStacks()) {
-            if (stack.isOf(Items.EXPERIENCE_BOTTLE)) count += stack.getCount();
+    static int carriedBottles(Inventory inventory) {
+        var offhand = inventory.getItem(Inventory.SLOT_OFFHAND);
+        int count = offhand.is(Items.EXPERIENCE_BOTTLE) ? offhand.getCount() : 0;
+        for (var stack : inventory.getNonEquipmentItems()) {
+            if (stack.is(Items.EXPERIENCE_BOTTLE)) count += stack.getCount();
         }
         return count;
     }
@@ -28,7 +28,7 @@ final class MendingPlan {
         int total = 0;
         for (int i = 0; i < armor.length; i++) {
             var stack = armor[i];
-            if (!stack.isDamageable() || !hasMending(stack)) continue;
+            if (!stack.isDamageableItem() || !hasMending(stack)) continue;
             int points = remaining(stack);
             projected[i] = points;
             needed[i] = bottlesNeeded(points, Math.min(stack.getMaxDamage(), target));
@@ -64,12 +64,12 @@ final class MendingPlan {
     }
 
     static int remaining(ItemStack stack) {
-        return Math.max(0, stack.getMaxDamage() - stack.getDamage());
+        return Math.max(0, stack.getMaxDamage() - stack.getDamageValue());
     }
 
     static boolean hasMending(ItemStack stack) {
-        for (var enchantment : stack.getEnchantments().getEnchantments()) {
-            if (enchantment.matchesKey(Enchantments.MENDING)) return true;
+        for (var enchantment : stack.getEnchantments().keySet()) {
+            if (enchantment.is(Enchantments.MENDING)) return true;
         }
         return false;
     }
@@ -77,7 +77,7 @@ final class MendingPlan {
     static int equalTarget(ItemStack[] armor) {
         int target = Integer.MAX_VALUE;
         for (var stack : armor) {
-            if (stack.isDamageable()) {
+            if (stack.isDamageableItem()) {
                 target = Math.min(target, hasMending(stack) ? stack.getMaxDamage() : remaining(stack));
             }
         }

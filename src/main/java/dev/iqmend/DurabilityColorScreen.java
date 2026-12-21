@@ -1,15 +1,14 @@
 package dev.iqmend;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 
-final class DurabilityColorScreen extends Screen {
+final class DurabilityColorScreen extends dev.iqmend.compat.InputScreen {
     private static final int BAND_COUNT = MendingConfig.DEFAULT_BANDS.size();
     private static final int ROW_STEP = 23;
     private static final int LEFT_OFFSET = 123;
@@ -17,13 +16,13 @@ final class DurabilityColorScreen extends Screen {
     private final Screen parent;
     private final MendingConfig config;
     private final MendingConfig draft = new MendingConfig();
-    private final TextFieldWidget[] minimums = new TextFieldWidget[BAND_COUNT];
-    private final TextFieldWidget[] colors = new TextFieldWidget[BAND_COUNT];
-    private ButtonWidget save;
+    private final EditBox[] minimums = new EditBox[BAND_COUNT];
+    private final EditBox[] colors = new EditBox[BAND_COUNT];
+    private Button save;
     private int top;
 
     DurabilityColorScreen(Screen parent, MendingConfig config) {
-        super(Text.literal("Durability colors"));
+        super(Component.literal("Durability colors"));
         this.parent = parent;
         this.config = config;
         draft.hudBottlesVisible = false;
@@ -44,50 +43,50 @@ final class DurabilityColorScreen extends Screen {
             var band = config.bands.get(i);
             int y = top + 34 + i * ROW_STEP;
             colors[i] = field(left + 151, y, 68, 7, "Hex color for range " + (i + 1),
-                    colors[i] == null ? ColorInput.hex(band.rgb()) : colors[i].getText());
+                    colors[i] == null ? ColorInput.hex(band.rgb()) : colors[i].getValue());
             if (i > 0) {
                 minimums[i] = field(left + 15, y, 41, 3, "Minimum percent for range " + (i + 1),
-                        minimums[i] == null ? Integer.toString(band.minimum()) : minimums[i].getText());
+                        minimums[i] == null ? Integer.toString(band.minimum()) : minimums[i].getValue());
             }
         }
 
         int buttonY = top + 147;
-        addDrawableChild(ButtonWidget.builder(Text.literal("Reset colors"), widget -> resetColors())
-                .dimensions(left, buttonY, 69, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Use vanilla"), widget -> {
+        addRenderableWidget(Button.builder(Component.literal("Reset colors"), widget -> resetColors())
+                .bounds(left, buttonY, 69, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Use vanilla"), widget -> {
             config.useXpPriority = false;
             config.customColors = false;
             config.save();
-            close();
-        }).dimensions(left + 73, buttonY, 66, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Cancel"), widget -> close())
-                .dimensions(left + 143, buttonY, 50, 20).build());
-        save = addDrawableChild(ButtonWidget.builder(Text.literal("Save"), widget -> {
+            onClose();
+        }).bounds(left + 73, buttonY, 66, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Cancel"), widget -> onClose())
+                .bounds(left + 143, buttonY, 50, 20).build());
+        save = addRenderableWidget(Button.builder(Component.literal("Save"), widget -> {
             config.useXpPriority = false;
             config.bands = draft.bands;
             config.customColors = true;
             config.save();
-            close();
-        }).dimensions(left + 197, buttonY, 49, 20).build());
+            onClose();
+        }).bounds(left + 197, buttonY, 49, 20).build());
         for (int i = 0; i < BAND_COUNT; i++) {
-            colors[i].setChangedListener(value -> validate());
-            if (i > 0) minimums[i].setChangedListener(value -> validate());
+            colors[i].setResponder(value -> validate());
+            if (i > 0) minimums[i].setResponder(value -> validate());
         }
         validate();
     }
 
-    private TextFieldWidget field(int x, int y, int width, int maxLength, String label, String text) {
-        var field = addDrawableChild(new TextFieldWidget(textRenderer, x, y, width, 20, Text.literal(label)));
+    private EditBox field(int x, int y, int width, int maxLength, String label, String text) {
+        var field = addRenderableWidget(new EditBox(font, x, y, width, 20, Component.literal(label)));
         field.setMaxLength(maxLength);
-        field.setText(text);
+        field.setValue(text);
         return field;
     }
 
     private void resetColors() {
         for (int i = 0; i < BAND_COUNT; i++) {
             var band = MendingConfig.DEFAULT_BANDS.get(i);
-            colors[i].setText(ColorInput.hex(band.rgb()));
-            if (i > 0) minimums[i].setText(Integer.toString(band.minimum()));
+            colors[i].setValue(ColorInput.hex(band.rgb()));
+            if (i > 0) minimums[i].setValue(Integer.toString(band.minimum()));
         }
     }
 
@@ -100,7 +99,7 @@ final class DurabilityColorScreen extends Screen {
     private List<MendingConfig.Band> readBands() {
         var bands = new ArrayList<MendingConfig.Band>(BAND_COUNT);
         for (int i = 0; i < BAND_COUNT; i++) {
-            bands.add(new MendingConfig.Band(minimum(i), ColorInput.parse(colors[i].getText())));
+            bands.add(new MendingConfig.Band(minimum(i), ColorInput.parse(colors[i].getValue())));
         }
         return bands;
     }
@@ -108,40 +107,40 @@ final class DurabilityColorScreen extends Screen {
     private int minimum(int index) {
         if (index == 0) return 0;
         try {
-            return Integer.parseInt(minimums[index].getText());
+            return Integer.parseInt(minimums[index].getValue());
         } catch (NumberFormatException ignored) {
             return -1;
         }
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
         int left = width / 2 - LEFT_OFFSET;
-        context.drawCenteredTextWithShadow(textRenderer, title, width / 2, top - 40, 0xFFFFFFFF);
+        context.drawCenteredString(font, title, width / 2, top - 40, 0xFFFFFFFF);
         MendingPreview.drawColors(context, draft, width / 2, top - 10);
-        context.drawTextWithShadow(textRenderer, "From %", left + 15, top + 22, LABEL_COLOR);
-        context.drawTextWithShadow(textRenderer, "Through %", left + 74, top + 22, LABEL_COLOR);
-        context.drawTextWithShadow(textRenderer, "Hex color", left + 151, top + 22, LABEL_COLOR);
-        context.drawTextWithShadow(textRenderer, "0", left + 20, top + 40, LABEL_COLOR);
+        context.drawString(font, "From %", left + 15, top + 22, LABEL_COLOR);
+        context.drawString(font, "Through %", left + 74, top + 22, LABEL_COLOR);
+        context.drawString(font, "Hex color", left + 151, top + 22, LABEL_COLOR);
+        context.drawString(font, "0", left + 20, top + 40, LABEL_COLOR);
         for (int i = 0; i < BAND_COUNT; i++) {
             int y = top + 34 + i * ROW_STEP;
             int upper = i == BAND_COUNT - 1 ? 100 : minimum(i + 1) - 1;
             String last = upper >= minimum(i) && upper <= 100 ? Integer.toString(upper) : "—";
-            context.drawTextWithShadow(textRenderer, last, left + 77, y + 6, LABEL_COLOR);
+            context.drawString(font, last, left + 77, y + 6, LABEL_COLOR);
             ColorInput.swatch(context, colors[i], left + 225, y + 2);
         }
         if (!save.active) {
-            context.drawCenteredTextWithShadow(textRenderer, "Use increasing percentages and six-digit hex colors.",
+            context.drawCenteredString(font, "Use increasing percentages and six-digit hex colors.",
                     width / 2, top + 132, 0xFFFFAA55);
         } else if (config.useXpPriority) {
-            context.drawCenteredTextWithShadow(textRenderer, "Saving switches to durability colors.",
+            context.drawCenteredString(font, "Saving switches to durability colors.",
                     width / 2, top + 132, LABEL_COLOR);
         }
     }
 
     @Override
-    public void close() {
-        client.setScreen(parent);
+    public void onClose() {
+        minecraft.setScreen(parent);
     }
 }

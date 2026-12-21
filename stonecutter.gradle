@@ -1,0 +1,29 @@
+buildscript {
+    configurations.classpath {
+        resolutionStrategy.force 'org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.0'
+    }
+}
+
+plugins {
+    id 'dev.kikugie.stonecutter'
+    id 'net.fabricmc.fabric-loom' version '1.19.7' apply false
+}
+
+stonecutter.active '1.21.11'
+
+// Build-all: one jar per node -> build/libs/all/mend-iq-<ver>+<mc>.jar. `./gradlew chiseledBuild`
+tasks.register('chiseledBuild') {
+    group = 'stonecutter'
+    def nodes = stonecutter.versions
+    dependsOn nodes.collect { ":${it.project}:build" }
+    doLast {
+        def out = layout.buildDirectory.dir('libs/all').get().asFile
+        out.mkdirs()
+        def prefix = "${project.archives_base_name}-${project.mod_version}+"
+        nodes.each { v ->
+            project(":${v.project}").layout.buildDirectory.dir('libs').get().asFile
+                .listFiles({ f -> f.name.startsWith(prefix) && f.name.endsWith('.jar') && !f.name.endsWith('-sources.jar') } as FileFilter)
+                .each { f -> java.nio.file.Files.copy(f.toPath(), new File(out, f.name).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+        }
+    }
+}

@@ -1,22 +1,23 @@
 package dev.iqmend;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.option.AttackIndicator;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.screen.PlayerScreenHandler;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.util.Arm;
-import net.minecraft.util.Identifier;
+import dev.iqmend.compat.Pose;
+
+import net.minecraft.client.AttackIndicatorStatus;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 public final class MendingHud {
-    private static final Identifier HOTBAR = Identifier.ofVanilla("hud/hotbar");
-    private static final Identifier CHECKMARK = Identifier.ofVanilla("icon/checkmark");
+    private static final Identifier HOTBAR = Identifier.withDefaultNamespace("hud/hotbar");
+    private static final Identifier CHECKMARK = Identifier.withDefaultNamespace("icon/checkmark");
     private static final int CHECK_WIDTH = 9;
     private static final int CHECK_HEIGHT = 8;
     private static final int TARGET_COLOR = 0xFFFFD83D;
@@ -33,37 +34,37 @@ public final class MendingHud {
     private static final ItemStack BOTTLE = new ItemStack(Items.EXPERIENCE_BOTTLE);
     private static final ItemStack PLAIN_BOTTLE = new ItemStack(Items.EXPERIENCE_BOTTLE);
     static {
-        PLAIN_BOTTLE.set(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, false);
+        PLAIN_BOTTLE.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, false);
     }
     private static final HudBottleSprite HUD_BOTTLE = new HudBottleSprite();
     static final int ARMOR_WIDTH = MendingLoadout.SLOTS.length * SLOT_STEP + 2;
 
     record Position(int x, int y) {}
 
-    static void render(DrawContext context, MendingConfig config) {
+    static void render(GuiGraphics context, MendingConfig config) {
         if (!config.enabled) return;
-        var client = MinecraftClient.getInstance();
-        if (client.currentScreen instanceof HudPositionScreen) return;
+        var client = Minecraft.getInstance();
+        if (client.screen instanceof HudPositionScreen) return;
         if ((!config.visible && !config.hudBottlesVisible) || client.player == null || client.player.isSpectator()
-                || !(client.getCameraEntity() instanceof PlayerEntity player)) {
+                || !(client.getCameraEntity() instanceof Player player)) {
             return;
         }
 
         var armor = new ItemStack[MendingLoadout.SLOTS.length];
         boolean equipped = false;
         for (int i = 0; i < armor.length; i++) {
-            armor[i] = player.getEquippedStack(MendingLoadout.SLOTS[i]);
+            armor[i] = player.getItemBySlot(MendingLoadout.SLOTS[i]);
             equipped |= !armor[i].isEmpty();
         }
         if (!equipped) {
             return;
         }
 
-        int guiPixels = client.getWindow().getScaleFactor();
+        int guiPixels = dev.iqmend.compat.Gui2D.guiScale();
         int maximum = PixelScale.maximum(client);
         config.migrateScales(guiPixels, maximum);
         int hudPixels = PixelScale.resolve(config.hudGuiScale, guiPixels, maximum);
-        var position = locate(config, config.hudAnchor, context.getScaledWindowWidth(), context.getScaledWindowHeight(),
+        var position = locate(config, config.hudAnchor, context.guiWidth(), context.guiHeight(),
                 guiPixels, hudPixels, player);
         drawArmor(context, config, player, armor, MendingInfoClient.LOADOUT.bottleCounts(player),
                 hudPixels, position.x(), position.frameY());
@@ -71,7 +72,7 @@ public final class MendingHud {
         if (config.missingLine && missing > 0) {
             String text = "Need " + missing + " more";
             int textY = position.y() >= 10 ? position.y() - 10 : position.y() + position.height() + 2;
-            context.drawTextWithShadow(client.textRenderer, text, position.x() + 1, textY, 0xFFFF5555);
+            context.drawString(client.font, text, position.x() + 1, textY, 0xFFFF5555);
         }
     }
 
@@ -86,7 +87,7 @@ public final class MendingHud {
     }
 
     static Box locate(MendingConfig config, MendingConfig.HudAnchor anchor, int width, int height,
-                      int guiPixels, int hudPixels, PlayerEntity player) {
+                      int guiPixels, int hudPixels, Player player) {
         float scale = hudPixels / (float) guiPixels;
         int w = Math.ceilDiv(ARMOR_WIDTH * hudPixels, guiPixels);
         int frame = config.visible ? Math.ceilDiv(FRAME_HEIGHT * hudPixels, guiPixels) : 0;
@@ -101,29 +102,29 @@ public final class MendingHud {
         if (anchor != null) {
             return new Box((int) Math.round(maxX * anchor.x()), (int) Math.round(maxY * anchor.y()), w, h, above);
         }
-        var client = MinecraftClient.getInstance();
-        var auto = position(width, height, player == null ? Arm.LEFT : player.getMainArm().getOpposite(),
-                player != null && !player.getOffHandStack().isEmpty(),
-                client.options.getAttackIndicator().getValue() == AttackIndicator.HOTBAR, scale);
+        var client = Minecraft.getInstance();
+        var auto = position(width, height, player == null ? HumanoidArm.LEFT : player.getMainArm().getOpposite(),
+                player != null && !player.getOffhandItem().isEmpty(),
+                client.options.attackIndicator().get() == AttackIndicatorStatus.HOTBAR, scale);
         return new Box(Math.clamp(auto.x(), 0, maxX), Math.clamp(auto.y() - above, 0, maxY), w, h, above);
     }
 
-    static void drawArmor(DrawContext context, MendingConfig config, PlayerEntity player, ItemStack[] armor,
+    static void drawArmor(GuiGraphics context, MendingConfig config, Player player, ItemStack[] armor,
                           int[] counts, int hudPixels, int left, int top) {
-        var client = MinecraftClient.getInstance();
-        float scale = hudPixels / (float) client.getWindow().getScaleFactor();
-        var matrices = context.getMatrices();
-        matrices.pushMatrix();
+        var client = Minecraft.getInstance();
+        float scale = hudPixels / (float) dev.iqmend.compat.Gui2D.guiScale();
+        var matrices = Pose.of(context);
+        matrices.push();
         try {
             matrices.translate(left, top).scale(scale);
             if (config.visible) drawFrame(context);
-            drawPieces(context, client.textRenderer, config, player, armor, counts, hudPixels);
+            drawPieces(context, client.font, config, player, armor, counts, hudPixels);
         } finally {
-            matrices.popMatrix();
+            matrices.pop();
         }
     }
 
-    private static void drawPieces(DrawContext context, TextRenderer font, MendingConfig config, PlayerEntity player,
+    private static void drawPieces(GuiGraphics context, Font font, MendingConfig config, Player player,
                                    ItemStack[] armor, int[] counts, int hudPixels) {
         boolean showNumbers = config.visible && config.display != MendingConfig.DurabilityDisplay.BAR_ONLY;
         int bottleBottom = showNumbers ? BOTTLES_ABOVE_NUMBER : 0;
@@ -135,18 +136,18 @@ public final class MendingHud {
 
             int slotLeft = column * SLOT_STEP + 1;
             int x = slotLeft + 2;
-            boolean worn = player != null && stack == player.getEquippedStack(MendingLoadout.SLOTS[i]);
-            float shake = worn && stack.isDamageable() ? HudFx.shake(stack) : 0f;
+            boolean worn = player != null && stack == player.getItemBySlot(MendingLoadout.SLOTS[i]);
+            float shake = worn && stack.isDamageableItem() ? HudFx.shake(stack) : 0f;
             if (config.visible) {
-                var m = context.getMatrices();
-                m.pushMatrix();
+                var m = Pose.of(context);
+                m.push();
                 m.translate(shake, 0);
-                if (player == null) context.drawItemWithoutEntity(stack, x, 3, i);
-                else context.drawItem(player, stack, x, 3, i);
+                if (player == null) context.renderFakeItem(stack, x, 3, i);
+                else context.renderItem(player, stack, x, 3, i);
                 if (shake != 0f) HudFx.drawCracks(context, stack, x, 3);
-                m.popMatrix();
+                m.pop();
             }
-            if (!stack.isDamageable()) continue;
+            if (!stack.isDamageableItem()) continue;
 
             int count = counts == null ? 0 : counts[i];
             if (config.hudBottlesVisible && count > 0) {
@@ -155,25 +156,25 @@ public final class MendingHud {
                 HUD_BOTTLE.drawEstimate(context, font, config.bottleGlint ? BOTTLE : PLAIN_BOTTLE,
                         count, bottlePixels, hudPixels, x + 8, bottleBottom, SLOT_STEP, config.stackedBottles,
                         live ? HudFx.countColor(count) : 0xFFFFFFFF);
-                if (live) context.getMatrices().popMatrix();
+                if (live) Pose.of(context).pop();
             } else if (config.hudBottlesVisible && complete(player, stack, counts, i)) {
                 float pop = player == null ? 1f : HudFx.tickScale(i);
                 if (pop > 0f) {
-                    var m = context.getMatrices();
-                    m.pushMatrix();
+                    var m = Pose.of(context);
+                    m.push();
                     m.translate(x + 8, bottleBottom - 5).scale(pop, pop).translate(-(x + 8), -(bottleBottom - 5));
                     drawCheck(context, x + 8, bottleBottom - 1);
-                    m.popMatrix();
+                    m.pop();
                 }
             }
             if (player != null) HudFx.drawComplete(context, i, slotLeft + 1, 2, FRAME_HEIGHT - 4);
             if (!config.visible) continue;
-            context.drawStackOverlay(font, stack, x, 3);
+            context.renderItemDecorations(font, stack, x, 3);
             int piece = player == null ? i : MendingInfoClient.LOADOUT.trackedPiece(player, stack);
             int color = pieceColor(stack, counts, piece, config);
             int tint = config.hudHighlights && piece >= 0 ? slotTint(color, count, config) : 0;
             if (tint != 0) context.fill(slotLeft + 1, 2, slotLeft + 19, FRAME_HEIGHT - 2, tint);
-            if (player != null && stack == player.getEquippedStack(MendingLoadout.SLOTS[i])) {
+            if (player != null && stack == player.getItemBySlot(MendingLoadout.SLOTS[i])) {
                 if (SmartMend.lowDurability(stack) && (System.currentTimeMillis() / 250) % 2 == 0) {
                     context.fill(slotLeft + 1, 2, slotLeft + 19, FRAME_HEIGHT - 2, WARNING_COLOR);
                 }
@@ -193,7 +194,7 @@ public final class MendingHud {
     }
 
     // A piece is complete when it needs no bottles at all, not when the supply just ran out.
-    private static boolean complete(PlayerEntity player, ItemStack stack, int[] counts, int slot) {
+    private static boolean complete(Player player, ItemStack stack, int[] counts, int slot) {
         if (!MendingInfoClient.config.checkmarks || !MendingPlan.hasMending(stack)) return false;
         if (player == null) return counts != null && counts[slot] == 0;
         if (MendingInfoClient.LOADOUT.trackedPiece(player, stack) < 0) return false;
@@ -201,12 +202,12 @@ public final class MendingHud {
         return needed != null && needed[slot] == 0;
     }
 
-    static void drawCheck(DrawContext context, int centerX, int bottom) {
-        context.drawGuiTexture(RenderPipelines.GUI_TEXTURED, CHECKMARK,
+    static void drawCheck(GuiGraphics context, int centerX, int bottom) {
+        dev.iqmend.compat.Gui2D.sprite(context, CHECKMARK,
                 centerX - CHECK_WIDTH / 2, bottom - CHECK_HEIGHT, CHECK_WIDTH, CHECK_HEIGHT);
     }
 
-    private static void drawOutline(DrawContext context, int x, int y, int width, int height, int color) {
+    private static void drawOutline(GuiGraphics context, int x, int y, int width, int height, int color) {
         context.fill(x, y, x + width, y + 1, color);
         context.fill(x, y + height - 1, x + width, y + height, color);
         context.fill(x, y + 1, x + 1, y + height - 1, color);
@@ -219,18 +220,27 @@ public final class MendingHud {
             int percent = (int) (100L * MendingPlan.remaining(stack) / stack.getMaxDamage());
             return config.colorAt(percent);
         }
-        return 0xFF000000 | stack.getItemBarColor();
+        return 0xFF000000 | stack.getBarColor();
     }
 
-    public static void drawHighlight(DrawContext context, Slot slot) {
+    public static void drawHighlight(GuiGraphics context, Slot slot) {
         if (!MendingInfoClient.config.enabled) return;
-        var player = MinecraftClient.getInstance().player;
-        if (player == null || slot.inventory != player.getInventory()) return;
-        int color = highlightColor(player, slot.getStack(), MendingInfoClient.config);
+        var player = Minecraft.getInstance().player;
+        if (player == null || slot.container != player.getInventory()) return;
+        int color = highlightColor(player, slot.getItem(), MendingInfoClient.config);
         if (color != 0) context.fill(slot.x, slot.y, slot.x + ITEM_SIZE, slot.y + ITEM_SIZE, color);
     }
 
-    static int highlightColor(PlayerEntity player, ItemStack stack, MendingConfig config) {
+    /** As drawHighlight, at screen coordinates (26.4 slot widgets). */
+    public static void drawHighlightAt(GuiGraphics context, Slot slot, int x, int y) {
+        if (!MendingInfoClient.config.enabled) return;
+        var player = Minecraft.getInstance().player;
+        if (player == null || slot.container != player.getInventory()) return;
+        int color = highlightColor(player, slot.getItem(), MendingInfoClient.config);
+        if (color != 0) context.fill(x, y, x + ITEM_SIZE, y + ITEM_SIZE, color);
+    }
+
+    static int highlightColor(Player player, ItemStack stack, MendingConfig config) {
         if (!config.armorHighlights) return 0;
         var loadout = MendingInfoClient.LOADOUT;
         int piece = loadout.trackedPiece(player, stack);
@@ -263,25 +273,25 @@ public final class MendingHud {
         return 0xFF000000 | config.priorityColors.get(rank);
     }
 
-    public static void renderInventory(DrawContext context, TextRenderer font, PlayerScreenHandler handler,
+    public static void renderInventory(GuiGraphics context, Font font, InventoryMenu handler,
                                        boolean outsidePanel) {
         var config = MendingInfoClient.config;
-        var client = MinecraftClient.getInstance();
+        var client = Minecraft.getInstance();
         var player = client.player;
         if (!config.enabled || !config.inventoryVisible || player == null) return;
-        int guiPixels = client.getWindow().getScaleFactor();
+        int guiPixels = dev.iqmend.compat.Gui2D.guiScale();
         config.migrateScales(guiPixels, PixelScale.maximum(client));
         int bottlePixels = PixelScale.resolve(config.inventoryBottleGuiScale, guiPixels, guiPixels);
 
         // Inventory slots always follow vanilla equipment order, regardless of the HUD.
-        int last = PlayerScreenHandler.EQUIPMENT_END - 1;
+        int last = InventoryMenu.ARMOR_SLOT_END - 1;
         int width = 28;
-        for (int i = 0; i < PlayerScreenHandler.EQUIPMENT_COUNT; i++) {
+        for (int i = 0; i < InventoryMenu.ARMOR_SLOT_COUNT; i++) {
             var slot = handler.getSlot(last - i);
             int count = MendingInfoClient.LOADOUT.bottlesFor(player, i);
-            if (!slot.hasStack()) continue;
+            if (!slot.hasItem()) continue;
             if (count == 0) {
-                if (complete(player, slot.getStack(), null, i)) {
+                if (complete(player, slot.getItem(), null, i)) {
                     int center = outsidePanel ? -width / 2 - 2 : slot.x + 18 + width / 2;
                     drawCheck(context, center, slot.y + ITEM_SIZE - 4);
                 }
@@ -294,7 +304,7 @@ public final class MendingHud {
         }
     }
 
-    static void drawInventoryBottle(DrawContext context, TextRenderer font, MendingConfig config, int count,
+    static void drawInventoryBottle(GuiGraphics context, Font font, MendingConfig config, int count,
                                     int bottlePixels, int parentPixels, int left, int bottom, int width) {
         var bottle = config.bottleGlint ? BOTTLE : PLAIN_BOTTLE;
         if (config.stackedBottles) {
@@ -303,35 +313,35 @@ public final class MendingHud {
                     left + width / 2, stackBottom, width, true);
             return;
         }
-        var matrices = context.getMatrices();
+        var matrices = Pose.of(context);
         int size = Math.ceilDiv(ITEM_SIZE * bottlePixels, parentPixels);
         String number = Integer.toString(count);
-        int countWidth = Math.min(font.getWidth(number), SLOT_STEP - 2);
+        int countWidth = Math.min(font.width(number), SLOT_STEP - 2);
         int gap = width - size - 1 - countWidth;
         int iconLeft = left + Math.max(-2, gap / 2);
         int textRight = Math.min(left + width - 1, iconLeft + size + 1 + countWidth);
 
-        matrices.pushMatrix();
+        matrices.push();
         try {
             int raise = Math.clamp(-gap, 0, 4);
             matrices.translate(iconLeft, bottom - 2 - size - raise).scale(bottlePixels / (float) parentPixels);
-            context.drawItemWithoutEntity(bottle, 0, 0);
+            context.renderFakeItem(bottle, 0, 0);
         } finally {
-            matrices.popMatrix();
+            matrices.pop();
         }
         PixelNumbers.draw(context, font, number, textRight - countWidth / 2, bottom - 10, 0xFFFFFFFF, parentPixels);
     }
 
-    static Position position(int width, int height, Arm offhandSide, boolean offhandItem,
+    static Position position(int width, int height, HumanoidArm offhandSide, boolean offhandItem,
                              boolean hotbarAttackIndicator, float scale) {
         int hotbarLeft = width / 2 - HOTBAR_WIDTH / 2;
         int hotbarRight = hotbarLeft + HOTBAR_WIDTH;
         int armorWidth = (int) Math.ceil(ARMOR_WIDTH * scale);
         int armorHeight = (int) Math.ceil(FRAME_HEIGHT * scale);
         // Reserve the attack indicator's space even while it's hidden so a swing won't shift the panel.
-        int leftReserved = offhandSide == Arm.LEFT ? (offhandItem ? OFFHAND_WIDTH : 0)
+        int leftReserved = offhandSide == HumanoidArm.LEFT ? (offhandItem ? OFFHAND_WIDTH : 0)
                 : (hotbarAttackIndicator ? ATTACK_INDICATOR_WIDTH : 0);
-        int rightReserved = offhandSide == Arm.RIGHT ? (offhandItem ? OFFHAND_WIDTH : 0)
+        int rightReserved = offhandSide == HumanoidArm.RIGHT ? (offhandItem ? OFFHAND_WIDTH : 0)
                 : (hotbarAttackIndicator ? ATTACK_INDICATOR_WIDTH : 0);
         int left = hotbarLeft - leftReserved - GAP - armorWidth;
         if (left >= GAP) {
@@ -344,12 +354,12 @@ public final class MendingHud {
         return new Position((width - armorWidth) / 2, Math.max((int) Math.ceil(34 * scale), height - 66 - armorHeight));
     }
 
-    private static void drawFrame(DrawContext context) {
+    private static void drawFrame(GuiGraphics context) {
         // Take four unscaled slots from the live hotbar sprite, then draw its right edge.
         int rowWidth = ARMOR_WIDTH - 2;
-        context.drawGuiTexture(RenderPipelines.GUI_TEXTURED, HOTBAR, HOTBAR_WIDTH, FRAME_HEIGHT,
+        dev.iqmend.compat.Gui2D.sprite(context, HOTBAR, HOTBAR_WIDTH, FRAME_HEIGHT,
                 0, 0, 0, 0, rowWidth, FRAME_HEIGHT);
-        context.drawGuiTexture(RenderPipelines.GUI_TEXTURED, HOTBAR, HOTBAR_WIDTH, FRAME_HEIGHT,
+        dev.iqmend.compat.Gui2D.sprite(context, HOTBAR, HOTBAR_WIDTH, FRAME_HEIGHT,
                 HOTBAR_WIDTH - 2, 0, rowWidth, 0, 2, FRAME_HEIGHT);
     }
 

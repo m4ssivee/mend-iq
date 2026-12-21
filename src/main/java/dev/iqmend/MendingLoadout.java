@@ -1,11 +1,10 @@
 package dev.iqmend;
 
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-
 import java.util.Arrays;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
 final class MendingLoadout {
     static final EquipmentSlot[] SLOTS = {
@@ -14,14 +13,14 @@ final class MendingLoadout {
 
     private final ItemStack[] lastWorn = new ItemStack[SLOTS.length];
     private final ItemStack[] armor = new ItemStack[SLOTS.length];
-    private final ItemStack[] previousMain = new ItemStack[PlayerInventory.MAIN_SIZE];
+    private final ItemStack[] previousMain = new ItemStack[Inventory.INVENTORY_SIZE];
     private ItemStack previousOffhand = ItemStack.EMPTY;
-    private PlayerEntity owner;
+    private Player owner;
     private int[] bottles = new int[SLOTS.length];
     private int[] needed = new int[SLOTS.length];
     private int missing;
 
-    void update(PlayerEntity player) {
+    void update(Player player) {
         if (player != owner) {
             owner = player;
             Arrays.fill(lastWorn, ItemStack.EMPTY);
@@ -35,16 +34,16 @@ final class MendingLoadout {
         if (player == null) return;
 
         var inventory = player.getInventory();
-        var cursor = player.currentScreenHandler.getCursorStack();
+        var cursor = player.containerMenu.getCarried();
         for (int i = 0; i < SLOTS.length; i++) {
-            var equipped = player.getEquippedStack(SLOTS[i]);
+            var equipped = player.getItemBySlot(SLOTS[i]);
             armor[i] = equipped.isEmpty() ? findCarried(i, inventory, cursor) : equipped;
-            if (!armor[i].isEmpty() && !ItemStack.areItemsAndComponentsEqual(lastWorn[i], armor[i])) {
+            if (!armor[i].isEmpty() && !ItemStack.isSameItemSameComponents(lastWorn[i], armor[i])) {
                 lastWorn[i] = armor[i].copy();
             }
         }
-        inventory.getMainStacks().toArray(previousMain);
-        previousOffhand = player.getOffHandStack();
+        inventory.getNonEquipmentItems().toArray(previousMain);
+        previousOffhand = player.getOffhandItem();
         int available = MendingPlan.carriedBottles(inventory);
         bottles = MendingPlan.allocate(armor, available);
         needed = MendingPlan.allocate(armor, Integer.MAX_VALUE);
@@ -53,65 +52,65 @@ final class MendingLoadout {
         missing = Math.max(0, total - available);
     }
 
-    int bottlesFor(PlayerEntity player, int slot) {
+    int bottlesFor(Player player, int slot) {
         return owner == player ? bottles[slot] : 0;
     }
 
-    int[] neededCounts(PlayerEntity player) {
+    int[] neededCounts(Player player) {
         return owner == player ? needed : null;
     }
 
-    int missing(PlayerEntity player) {
+    int missing(Player player) {
         return owner == player ? missing : 0;
     }
 
-    ItemStack[] armor(PlayerEntity player) {
+    ItemStack[] armor(Player player) {
         return owner == player ? armor : null;
     }
 
-    boolean anyCarried(PlayerEntity player) {
+    boolean anyCarried(Player player) {
         if (owner != player) return false;
         for (int i = 0; i < SLOTS.length; i++) {
-            if (!armor[i].isEmpty() && armor[i] != player.getEquippedStack(SLOTS[i])) return true;
+            if (!armor[i].isEmpty() && armor[i] != player.getItemBySlot(SLOTS[i])) return true;
         }
         return false;
     }
 
-    int[] bottleCounts(PlayerEntity player) {
+    int[] bottleCounts(Player player) {
         return owner == player ? bottles : null;
     }
 
-    int trackedPiece(PlayerEntity player, ItemStack stack) {
-        if (owner != player || stack.isEmpty() || !stack.isDamageable()) return -1;
+    int trackedPiece(Player player, ItemStack stack) {
+        if (owner != player || stack.isEmpty() || !stack.isDamageableItem()) return -1;
         for (int i = 0; i < armor.length; i++) {
             // A durability packet can replace the equipped stack between the tick and the next frame.
             // Keep using that slot's plan until the next calculation, even if its object changed.
-            if (stack == player.getEquippedStack(SLOTS[i]) || stack == armor[i]) {
+            if (stack == player.getItemBySlot(SLOTS[i]) || stack == armor[i]) {
                 return MendingPlan.hasMending(stack) ? i : -1;
             }
         }
         return -1;
     }
 
-    private ItemStack findCarried(int piece, PlayerInventory inventory, ItemStack cursor) {
+    private ItemStack findCarried(int piece, Inventory inventory, ItemStack cursor) {
         var last = lastWorn[piece];
         if (last.isEmpty()) return ItemStack.EMPTY;
 
         // Quick moves can copy a stack. Prefer the live item, then a new match over a spare.
         var tracked = armor[piece];
-        var offhand = inventory.getStack(PlayerInventory.OFF_HAND_SLOT);
+        var offhand = inventory.getItem(Inventory.SLOT_OFFHAND);
         var candidate = ItemStack.EMPTY;
         for (int i = 0; i < previousMain.length; i++) {
-            var stack = inventory.getStack(i);
+            var stack = inventory.getItem(i);
             if (stack.isEmpty()) continue;
             if (stack == tracked) return stack;
-            if (stack != previousMain[i] && ItemStack.areItemsAndComponentsEqual(last, stack)) {
+            if (stack != previousMain[i] && ItemStack.isSameItemSameComponents(last, stack)) {
                 candidate = stack;
             }
         }
         if (!offhand.isEmpty() && offhand == tracked) return offhand;
-        if (ItemStack.areItemsAndComponentsEqual(last, cursor)) return cursor;
-        if (offhand != previousOffhand && ItemStack.areItemsAndComponentsEqual(last, offhand)) return offhand;
+        if (ItemStack.isSameItemSameComponents(last, cursor)) return cursor;
+        if (offhand != previousOffhand && ItemStack.isSameItemSameComponents(last, offhand)) return offhand;
         return candidate;
     }
 }

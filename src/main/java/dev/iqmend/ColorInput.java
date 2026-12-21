@@ -1,9 +1,8 @@
 package dev.iqmend;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-
 import java.util.Locale;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
 
 final class ColorInput {
     static int parse(String text) {
@@ -16,8 +15,8 @@ final class ColorInput {
         return String.format(Locale.ROOT, "#%06X", rgb);
     }
 
-    static void swatch(DrawContext context, TextFieldWidget field, int x, int y) {
-        int rgb = parse(field.getText());
+    static void swatch(GuiGraphics context, EditBox field, int x, int y) {
+        int rgb = parse(field.getValue());
         if (rgb < 0) return;
         context.fill(x, y, x + 18, y + 16, 0xFFFFFFFF);
         context.fill(x + 1, y + 1, x + 17, y + 15, 0xFF000000 | rgb);

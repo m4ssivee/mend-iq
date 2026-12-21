@@ -1,12 +1,11 @@
 package dev.iqmend.ui;
 
-import net.minecraft.client.gui.DrawContext;
-
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 import java.util.function.IntSupplier;
+import net.minecraft.client.gui.GuiGraphics;
 
 /** Lyrica-style controls. All coordinates are in the screen's 1280x720 design space. */
 public final class Widgets {
@@ -21,7 +20,7 @@ public final class Widgets {
             this.bounds = bounds;
         }
 
-        public abstract void render(DrawContext g, double mx, double my, long now);
+        public abstract void render(GuiGraphics g, double mx, double my, long now);
 
         protected float hover(double mx, double my, long now) {
             hover.target(active.getAsBoolean() && bounds.contains(mx, my) ? 1 : 0);
@@ -53,7 +52,7 @@ public final class Widgets {
 
         protected abstract float controlWidth();
 
-        protected void drawLabel(DrawContext g, float hover) {
+        protected void drawLabel(GuiGraphics g, float hover) {
             int faded = active.getAsBoolean() ? Theme.TEXT : Theme.fade(Theme.TEXT, 0.45f);
             float textRoom = bounds.w() - controlWidth() - 40;
             if (hover > 0) Draw.rounded(g, bounds, 8, Theme.white(0.03f * hover));
@@ -94,7 +93,7 @@ public final class Widgets {
         }
 
         @Override
-        public void render(DrawContext g, double mx, double my, long now) {
+        public void render(GuiGraphics g, double mx, double my, long now) {
             float h = hover(mx, my, now);
             drawLabel(g, h);
             on.target(get.getAsBoolean() ? 1 : 0);
@@ -150,7 +149,7 @@ public final class Widgets {
         }
 
         @Override
-        public void render(DrawContext g, double mx, double my, long now) {
+        public void render(GuiGraphics g, double mx, double my, long now) {
             float h = hover(mx, my, now);
             drawLabel(g, h);
             var t = track();
@@ -241,7 +240,7 @@ public final class Widgets {
         }
 
         @Override
-        public void render(DrawContext g, double mx, double my, long now) {
+        public void render(GuiGraphics g, double mx, double my, long now) {
             float h = hover(mx, my, now);
             drawLabel(g, h);
             var cells = cells();
@@ -297,7 +296,7 @@ public final class Widgets {
         }
 
         @Override
-        public void render(DrawContext g, double mx, double my, long now) {
+        public void render(GuiGraphics g, double mx, double my, long now) {
             drawLabel(g, hover(mx, my, now));
             button.active = active;
             button.render(g, mx, my, now);
@@ -324,7 +323,7 @@ public final class Widgets {
         }
 
         @Override
-        public void render(DrawContext g, double mx, double my, long now) {
+        public void render(GuiGraphics g, double mx, double my, long now) {
             float h = hover(mx, my, now);
             int text = Theme.TEXT;
             switch (style) {

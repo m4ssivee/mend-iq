@@ -1,14 +1,12 @@
 package dev.iqmend.ui;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Style;
-import net.minecraft.text.StyleSpriteSource;
-import net.minecraft.util.Identifier;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
 
 /** Bundled TrueType faces, each in several rasterization tiers so text stays sharp at any GUI scale. */
 public final class Fonts {
@@ -32,8 +30,8 @@ public final class Fonts {
             this.styles = new Style[tiers.length];
             this.caches = new Map[tiers.length];
             for (int i = 0; i < tiers.length; i++) {
-                var id = Identifier.of("iq_mend", tiers[i] == 20 ? file : file + "_" + tiers[i]);
-                styles[i] = Style.EMPTY.withFont(new StyleSpriteSource.Font(id));
+                var id = Identifier.fromNamespaceAndPath("iq_mend", tiers[i] == 20 ? file : file + "_" + tiers[i]);
+                styles[i] = fontStyle(id);
                 caches[i] = new LinkedHashMap<>(64, 0.75f, true) {
                     @Override
                     protected boolean removeEldestEntry(Map.Entry<String, Shaped> eldest) {
@@ -52,20 +50,28 @@ public final class Fonts {
         }
     }
 
-    record Shaped(OrderedText text, float width) {}
+    record Shaped(FormattedCharSequence text, float width) {}
 
     private Fonts() {}
 
-    static TextRenderer font() {
-        return MinecraftClient.getInstance().textRenderer;
+    public static Style fontStyle(Identifier id) {
+        //? if >=1.21.9 {
+        return Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(id));
+        //?} else {
+        /*return Style.EMPTY.withFont(id);
+        *///?}
+    }
+
+    static Font font() {
+        return Minecraft.getInstance().font;
     }
 
     static Shaped shaped(Face face, int tier, String s) {
         var cache = face.caches[tier];
         var hit = cache.get(s);
         if (hit == null) {
-            var text = OrderedText.styledForwardsVisitedString(s, face.styles[tier]);
-            hit = new Shaped(text, font().getTextHandler().getWidth(text));
+            var text = FormattedCharSequence.forward(s, face.styles[tier]);
+            hit = new Shaped(text, font().getSplitter().stringWidth(text));
             cache.put(s, hit);
         }
         return hit;

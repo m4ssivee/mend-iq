@@ -1,24 +1,23 @@
 package dev.iqmend;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
-
 import java.util.Arrays;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 
-final class PriorityColorScreen extends Screen {
+final class PriorityColorScreen extends dev.iqmend.compat.InputScreen {
     private static final String[] LABELS = {"Most bottles", "Second most", "Third most", "Fourth most", "Zero bottles"};
     private final Screen parent;
     private final MendingConfig config;
     private final MendingConfig draft = new MendingConfig();
-    private final TextFieldWidget[] fields = new TextFieldWidget[LABELS.length];
-    private ButtonWidget save;
+    private final EditBox[] fields = new EditBox[LABELS.length];
+    private Button save;
     private int top;
 
     PriorityColorScreen(Screen parent, MendingConfig config) {
-        super(Text.literal("XP priority colors"));
+        super(Component.literal("XP priority colors"));
         this.parent = parent;
         this.config = config;
         draft.hudOrder = config.hudOrder;
@@ -36,57 +35,57 @@ final class PriorityColorScreen extends Screen {
         int left = width / 2 - 108;
         top = (height - 222) / 2;
         for (int i = 0; i < fields.length; i++) {
-            String value = fields[i] == null ? ColorInput.hex(config.priorityColors.get(i)) : fields[i].getText();
-            var field = new TextFieldWidget(textRenderer, left + 111, top + 65 + i * 23, 76, 20,
-                    Text.literal(LABELS[i] + " hex color"));
+            String value = fields[i] == null ? ColorInput.hex(config.priorityColors.get(i)) : fields[i].getValue();
+            var field = new EditBox(font, left + 111, top + 65 + i * 23, 76, 20,
+                    Component.literal(LABELS[i] + " hex color"));
             field.setMaxLength(7);
-            field.setText(value);
-            field.setChangedListener(input -> validateColors());
-            fields[i] = addDrawableChild(field);
+            field.setValue(value);
+            field.setResponder(input -> validateColors());
+            fields[i] = addRenderableWidget(field);
         }
         int y = top + 202;
-        addDrawableChild(ButtonWidget.builder(Text.literal("Reset colors"), button -> {
-            for (int i = 0; i < fields.length; i++) fields[i].setText(ColorInput.hex(MendingConfig.DEFAULT_PRIORITY.get(i)));
-        }).dimensions(left, y, 80, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Cancel"), button -> close())
-                .dimensions(left + 84, y, 64, 20).build());
-        save = addDrawableChild(ButtonWidget.builder(Text.literal("Save"), button -> {
+        addRenderableWidget(Button.builder(Component.literal("Reset colors"), button -> {
+            for (int i = 0; i < fields.length; i++) fields[i].setValue(ColorInput.hex(MendingConfig.DEFAULT_PRIORITY.get(i)));
+        }).bounds(left, y, 80, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Cancel"), button -> onClose())
+                .bounds(left + 84, y, 64, 20).build());
+        save = addRenderableWidget(Button.builder(Component.literal("Save"), button -> {
             config.priorityColors = draft.priorityColors;
             config.useXpPriority = true;
             config.save();
-            close();
-        }).dimensions(left + 152, y, 64, 20).build());
+            onClose();
+        }).bounds(left + 152, y, 64, 20).build());
         validateColors();
     }
 
     private void validateColors() {
-        var colors = Arrays.stream(fields).map(field -> ColorInput.parse(field.getText())).toList();
+        var colors = Arrays.stream(fields).map(field -> ColorInput.parse(field.getValue())).toList();
         save.active = !colors.contains(-1);
         if (save.active) draft.priorityColors = colors;
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
         int left = width / 2 - 108;
-        context.drawCenteredTextWithShadow(textRenderer, title, width / 2, top, 0xFFFFFFFF);
+        context.drawCenteredString(font, title, width / 2, top, 0xFFFFFFFF);
         MendingPreview.drawColors(context, draft, width / 2, top + 23);
-        context.drawTextWithShadow(textRenderer, "XP priority", left, top + 53, 0xFFC4D1DF);
-        context.drawTextWithShadow(textRenderer, "Hex color", left + 111, top + 53, 0xFFC4D1DF);
+        context.drawString(font, "XP priority", left, top + 53, 0xFFC4D1DF);
+        context.drawString(font, "Hex color", left + 111, top + 53, 0xFFC4D1DF);
         for (int i = 0; i < fields.length; i++) {
             int y = fields[i].getY();
-            context.drawTextWithShadow(textRenderer, LABELS[i], left, y + 6, 0xFFFFFFFF);
+            context.drawString(font, LABELS[i], left, y + 6, 0xFFFFFFFF);
             ColorInput.swatch(context, fields[i], left + 196, y + 2);
         }
         if (!save.active) {
-            context.drawCenteredTextWithShadow(textRenderer, "Use six hex digits per color.", width / 2, top + 186, 0xFFFFAA55);
+            context.drawCenteredString(font, "Use six hex digits per color.", width / 2, top + 186, 0xFFFFAA55);
         } else if (!config.useXpPriority) {
-            context.drawCenteredTextWithShadow(textRenderer, "Saving switches to XP priority.", width / 2, top + 186, 0xFFC4D1DF);
+            context.drawCenteredString(font, "Saving switches to XP priority.", width / 2, top + 186, 0xFFC4D1DF);
         }
     }
 
     @Override
-    public void close() {
-        client.setScreen(parent);
+    public void onClose() {
+        minecraft.setScreen(parent);
     }
 }

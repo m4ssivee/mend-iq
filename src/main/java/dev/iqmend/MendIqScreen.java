@@ -1,5 +1,8 @@
 package dev.iqmend;
 
+import dev.iqmend.compat.Pose;
+
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.iqmend.ui.Draw;
 import dev.iqmend.ui.Fonts;
 import dev.iqmend.ui.Rect;
@@ -12,30 +15,27 @@ import dev.iqmend.ui.Widgets.ChoiceRow;
 import dev.iqmend.ui.Widgets.SliderRow;
 import dev.iqmend.ui.Widgets.ToggleRow;
 import dev.iqmend.ui.Widgets.Widget;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.render.entity.model.BookModel;
-import net.minecraft.client.render.entity.model.EntityModelLayers;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.Identifier;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Style;
-import net.minecraft.text.StyleSpriteSource;
-import net.minecraft.text.Text;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.LongSupplier;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.object.book.BookModel;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /** Mend IQ settings, laid out like Lyrica's studio: a rail of pages, a top bar and cards. */
-final class MendIqScreen extends Screen {
+final class MendIqScreen extends dev.iqmend.compat.InputScreen {
     private static final float W = 1280, H = 720;
     private static final Rect WINDOW = new Rect(52, 36, 1176, 648);
     private static final Rect RAIL = new Rect(53, 37, 204, 646);
@@ -73,7 +73,11 @@ final class MendIqScreen extends Screen {
     private int countdownStep = -1;
 
     // Opening animation: an enchanting book grows towards you, the menu fades in, and the book settles in the rail.
-    private static final Identifier BOOK_TEXTURE = Identifier.ofVanilla("textures/entity/enchanting_table_book.png");
+    //? if >=26.1 {
+    /*private static final Identifier BOOK_TEXTURE = Identifier.withDefaultNamespace("textures/entity/enchantment/enchanting_table_book.png");
+    *///?} else {
+    private static final Identifier BOOK_TEXTURE = Identifier.withDefaultNamespace("textures/entity/enchanting_table_book.png");
+    //?}
     private static final long GROW = 800, MOVE = 500, FADE_START = 750, FADE = 450;
     static LongSupplier clock = System::currentTimeMillis;
     private BookModel book;
@@ -91,7 +95,7 @@ final class MendIqScreen extends Screen {
     private long closingAt = -1;
 
     MendIqScreen(Screen parent) {
-        super(Text.literal("Mend IQ"));
+        super(Component.literal("Mend IQ"));
         this.parent = parent;
     }
 
@@ -100,15 +104,15 @@ final class MendIqScreen extends Screen {
         scale = Math.min(width / W, height / H);
         offsetX = (width - W * scale) / 2;
         offsetY = (height - H * scale) / 2;
-        int guiPixels = client.getWindow().getScaleFactor();
-        config.migrateScales(guiPixels, PixelScale.maximum(client));
+        int guiPixels = dev.iqmend.compat.Gui2D.guiScale();
+        config.migrateScales(guiPixels, PixelScale.maximum(minecraft));
         // The preview is drawn in real GUI pixels; shrink it to fit the side card when the GUI scale is large.
         float availableWidth = (SIDE.w() - 24) * scale;
         float availableHeight = (SIDE.h() - 60) * scale;
-        var full = new MendingPreview(client, Math.max(80, (int) availableWidth));
+        var full = new MendingPreview(minecraft, Math.max(80, (int) availableWidth));
         previewScale = Math.min(1f, availableHeight / full.height());
-        preview = previewScale < 1f ? new MendingPreview(client, (int) (availableWidth / previewScale)) : full;
-        book = new BookModel(client.getLoadedEntityModels().getModelPart(EntityModelLayers.BOOK));
+        preview = previewScale < 1f ? new MendingPreview(minecraft, (int) (availableWidth / previewScale)) : full;
+        book = new BookModel(minecraft.getEntityModels().bakeLayer(ModelLayers.BOOK));
         if (openedAt < 0) replayIntro();
         build();
     }
@@ -143,7 +147,7 @@ final class MendIqScreen extends Screen {
 
         // Top bar close button.
         widgets.add(new Button(new Rect(TOP_BAR.right() - 110, TOP_BAR.y() + 4, 110, 36), "Done",
-                Button.Style.PRIMARY, this::close));
+                Button.Style.PRIMARY, this::onClose));
 
         pageWidgetsFrom = widgets.size();
         rows();
@@ -154,7 +158,7 @@ final class MendIqScreen extends Screen {
         lastPage = target;
         pageChangedAt = clock.getAsLong();
         pageFlips += 1;
-        client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.ITEM_BOOK_PAGE_TURN, 1.1f, 0.8f));
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.1f, 0.8f));
         build();
     }
 
@@ -171,7 +175,7 @@ final class MendIqScreen extends Screen {
     void replayIntro() {
         openedAt = clock.getAsLong();
         settledSound = false;
-        client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.ITEM_BOOK_PAGE_TURN, 0.9f, 1f));
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 0.9f, 1f));
     }
 
     private long elapsed() {
@@ -206,8 +210,8 @@ final class MendIqScreen extends Screen {
     }
 
     private void rows() {
-        int guiPixels = client.getWindow().getScaleFactor();
-        int maximum = PixelScale.maximum(client);
+        int guiPixels = dev.iqmend.compat.Gui2D.guiScale();
+        int maximum = PixelScale.maximum(minecraft);
         int hudPixels = PixelScale.resolve(config.hudGuiScale, guiPixels, maximum);
         int i = 0;
         switch (page) {
@@ -220,10 +224,10 @@ final class MendIqScreen extends Screen {
                 add(scaleRow(row(i++), "HUD scale", "Auto follows your GUI scale", maximum,
                         () -> config.hudGuiScale, v -> config.hudGuiScale = v));
                 add(new ButtonRow(row(i++), "Position", "Drag the HUD anywhere on screen", "Move HUD",
-                        () -> client.setScreen(new HudPositionScreen(this))))
+                        () -> minecraft.setScreen(new HudPositionScreen(this))))
                         .active = () -> config.enabled && (config.visible || config.hudBottlesVisible);
                 add(new ButtonRow(row(i++), "Armor order", "Swap slots or reverse the row", "Edit",
-                        () -> client.setScreen(new ArmorOrderScreen(this))));
+                        () -> minecraft.setScreen(new ArmorOrderScreen(this))));
             }
             case BOTTLES -> {
                 add(new ToggleRow(row(i++), "HUD bottles", "Bottle estimates above the armor HUD",
@@ -252,9 +256,9 @@ final class MendIqScreen extends Screen {
                 add(new SliderRow(row(i++), "Tint opacity", "", 0, 100, () -> config.highlightOpacity,
                         v -> config.highlightOpacity = v, v -> v + "%", null));
                 add(new ButtonRow(row(i++), "XP priority colors", "Five colors from most to zero bottles", "Edit",
-                        () -> client.setScreen(new PriorityColorScreen(this, config))));
+                        () -> minecraft.setScreen(new PriorityColorScreen(this, config))));
                 add(new ButtonRow(row(i++), "Durability colors", "Vanilla gradient or your own bands", "Edit",
-                        () -> client.setScreen(new DurabilityColorScreen(this, config))));
+                        () -> minecraft.setScreen(new DurabilityColorScreen(this, config))));
             }
             case SMART -> {
                 add(new ToggleRow(row(i++), "Auto stop", "Hold right click; stops once your worn armor is mended",
@@ -262,7 +266,7 @@ final class MendIqScreen extends Screen {
                 add(new ToggleRow(row(i++), "Countdown sounds", "A click per bottle, deeper near the end, with a countdown",
                         () -> config.sounds, on -> config.sounds = on));
                 add(new SliderRow(row(i++), "Volume", "", 0, 100, () -> config.soundVolume,
-                        v -> config.soundVolume = v, v -> v + "%", () -> SmartMend.preview(client, 1)))
+                        v -> config.soundVolume = v, v -> v + "%", () -> SmartMend.preview(minecraft, 1)))
                         .active = () -> config.enabled && (config.sounds || config.breakWarning);
                 add(new ToggleRow(row(i++), "Ticks", "Green tick on armor that needs no more bottles",
                         () -> config.checkmarks, on -> config.checkmarks = on));
@@ -311,7 +315,7 @@ final class MendIqScreen extends Screen {
         if (countdownStep < 0) return;
         if (countdownTicks-- > 0) return;
         // Six bottles: three normal clicks, then TIK, TUK, TUUUK.
-        SmartMend.preview(client, countdownStep);
+        SmartMend.preview(minecraft, countdownStep);
         countdownTicks = countdownStep <= 3 ? 8 : 5;
         countdownStep--;
         if (countdownStep == 0) countdownStep = -1;
@@ -320,7 +324,7 @@ final class MendIqScreen extends Screen {
     private String keyLabel() {
         if (config.toggleKey != null) {
             try {
-                return "Key: " + InputUtil.fromTranslationKey(config.toggleKey).getLocalizedText().getString();
+                return "Key: " + InputConstants.getKey(config.toggleKey).getDisplayName().getString();
             } catch (RuntimeException invalid) {
                 config.toggleKey = null;
             }
@@ -337,14 +341,22 @@ final class MendIqScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        if (client.world == null) renderPanoramaBackground(context, delta);
-        applyBlur(context);
+    public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        //? if >=26.4 {
+        /*if (minecraft.level == null) extractPanorama(context);
+        *///?} else {
+        if (minecraft.level == null) renderPanorama(context, delta);
+        //?}
+        //? if >=1.21.6 {
+        renderBlurredBackground(context);
+        //?} else {
+        /*dev.iqmend.compat.Gui2D.blurBehind(context);
+        *///?}
         context.fill(0, 0, width, height, 0x66000000);
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
         long now = System.currentTimeMillis();
         double mx = dx(mouseX), my = dy(mouseY);
@@ -359,8 +371,8 @@ final class MendIqScreen extends Screen {
         float dim = Math.max(1 - Math.clamp((elapsed() - GROW) / (float) MOVE, 0f, 1f),
                 closingAt >= 0 ? (float) Math.sin(Math.PI * Math.min(1f, closing * 1.4f)) * 0.8f : 0f);
         if (dim > 0) context.fill(0, 0, width, height, Theme.alpha(0xFF020604, 0.55f * dim));
-        var m = context.getMatrices();
-        m.pushMatrix();
+        var m = Pose.of(context);
+        m.push();
         float lift = closingAt >= 0 ? -(1 - out) * 10 : (1 - Draw.alpha) * 14;
         m.translate(offsetX, offsetY + lift * scale).scale(scale, scale);
 
@@ -382,7 +394,7 @@ final class MendIqScreen extends Screen {
         Draw.ring(context, SIDE, 10, 1, Theme.white(0.05f));
         if (turning) {
             // Soft fade with a small rise: the new page settles into place.
-            m.pushMatrix();
+            m.push();
             m.translate(0, (1 - easeOut(turn)) * 10);
             Draw.alpha = base * easeOut(turn);
         }
@@ -396,10 +408,10 @@ final class MendIqScreen extends Screen {
             for (int i = pageWidgetsFrom; i < widgets.size(); i++) widgets.get(i).render(context, mx, my, now);
         }
         if (turning) {
-            m.popMatrix();
+            m.pop();
             Draw.alpha = base;
         }
-        m.popMatrix();
+        m.pop();
         Draw.alpha = 1f;
 
         if (page != Page.SMART && fade >= 1f && !turning && closingAt < 0) drawPreview(context);
@@ -423,7 +435,7 @@ final class MendIqScreen extends Screen {
         return new Rect(RAIL.centerX() - w / 2, cy - h / 2, w, h);
     }
 
-    private void drawBook(DrawContext context, int mouseX, int mouseY) {
+    private void drawBook(GuiGraphics context, int mouseX, int mouseY) {
         long t = elapsed();
         float grow = Math.clamp(t / (float) GROW, 0f, 1f);
         float move = Math.clamp((t - GROW) / (float) MOVE, 0f, 1f);
@@ -446,7 +458,7 @@ final class MendIqScreen extends Screen {
             rcy += (float) Math.sin(t / 650.0) * 3 * scale;
             if (!settledSound) {
                 settledSound = true;
-                client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, 1.2f, 0.35f));
+                minecraft.getSoundManager().play(SimpleSoundInstance.forUI(dev.iqmend.ui.Sounds.holder(SoundEvents.ENCHANTMENT_TABLE_USE), 1.2f, 0.35f));
             }
         }
         float hover = bookHover.get(System.currentTimeMillis());
@@ -491,15 +503,14 @@ final class MendIqScreen extends Screen {
         drawShockwave(context, t, bcx, bcy, bigW);
         // Our own book element pivots on its center, so a big book never clips at the top.
         int pad = Math.round(w * 0.35f);
-        var state = (dev.iqmend.mixin.DrawContextAccessor) context;
-        state.mendIq$state().addSpecialElement(new dev.iqmend.book.MendBookState(book, BOOK_TEXTURE, open, flip,
-                x1 - pad, y1 - pad, x2 + pad, y2 + pad, 40f * w / 38f, null));
+        dev.iqmend.book.BookDraw.draw(context, book, BOOK_TEXTURE, open, flip,
+                x1 - pad, y1 - pad, x2 + pad, y2 + pad, 40f * w / 38f);
         if (closingAt < 0) drawGlyphs(context, t, cx, cy, w, settled, hover);
         else drawClosingGlyphs(context, closeProgress(), cx, cy, Math.max(w, bigW * 0.3f));
     }
 
     /** A ring that collapses onto the book as it vanishes. */
-    private static void drawImplosion(DrawContext g, float c, float cx, float cy, float size) {
+    private static void drawImplosion(GuiGraphics g, float c, float cx, float cy, float size) {
         float p = (c - 0.4f) / 0.6f;
         if (p <= 0 || p >= 1) return;
         float r = size * (1.4f - 1.3f * easeOut(p));
@@ -508,8 +519,8 @@ final class MendIqScreen extends Screen {
     }
 
     /** Glyphs fly out of the closing book and fade. */
-    private void drawClosingGlyphs(DrawContext g, float c, float cx, float cy, float w) {
-        var m = g.getMatrices();
+    private void drawClosingGlyphs(GuiGraphics g, float c, float cx, float cy, float w) {
+        var m = Pose.of(g);
         for (int i = 0; i < 24; i++) {
             long seed = (i + 7) * 0x9E3779B97F4A7C15L;
             float r1 = (float) ((seed >>> 11 & 0xFFFF) / 65535.0);
@@ -524,14 +535,14 @@ final class MendIqScreen extends Screen {
             int color = Theme.alpha(i % 3 == 0 ? 0xFFD8B5FF : i % 3 == 1 ? Theme.ACCENT_SOFT : 0xFFFFFFFF, a);
             char ch = (char) ('a' + (i * 11) % 26);
             float size = 1.2f + r1;
-            m.pushMatrix();
+            m.push();
             m.translate(x, y).scale(size, size);
-            g.drawText(textRenderer, OrderedText.styledForwardsVisitedString(String.valueOf(ch), GLYPH), -3, -4, color, false);
-            m.popMatrix();
+            g.drawString(font, FormattedCharSequence.forward(String.valueOf(ch), GLYPH), -3, -4, color, false);
+            m.pop();
         }
     }
 
-    private static void drawGlow(DrawContext g, float cx, float cy, float w, float strength) {
+    private static void drawGlow(GuiGraphics g, float cx, float cy, float w, float strength) {
         // Soft layered halo in XP green and enchanting purple.
         for (int i = 14; i >= 1; i--) {
             float r = w * (0.22f + 0.045f * i);
@@ -542,7 +553,7 @@ final class MendIqScreen extends Screen {
         Draw.rounded(g, new Rect(cx - r, cy - r * 0.55f, 2 * r, 1.1f * r), r * 0.55f, Theme.alpha(0xFFB57BFF, 0.07f * strength));
     }
 
-    private static void drawShockwave(DrawContext g, long t, float cx, float cy, float bigW) {
+    private static void drawShockwave(GuiGraphics g, long t, float cx, float cy, float bigW) {
         // A ring bursts out when the book finishes opening.
         float p = (t - GROW * 0.8f) / 650f;
         if (p <= 0 || p >= 1) return;
@@ -552,13 +563,13 @@ final class MendIqScreen extends Screen {
                 Theme.alpha(Theme.ACCENT_SOFT, 0.55f * (1 - p)));
     }
 
-    private static final Style GLYPH = Style.EMPTY.withFont(new StyleSpriteSource.Font(Identifier.ofVanilla("alt")));
+    private static final Style GLYPH = dev.iqmend.ui.Fonts.fontStyle(Identifier.withDefaultNamespace("alt"));
     private static final int GLYPHS = 44;
 
     /** Standard Galactic letters drifting into the book, like the enchanting table's. */
-    private void drawGlyphs(DrawContext g, long t, float cx, float cy, float w, boolean settled, float hover) {
-        var font = textRenderer;
-        var m = g.getMatrices();
+    private void drawGlyphs(GuiGraphics g, long t, float cx, float cy, float w, boolean settled, float hover) {
+        var font = this.font;
+        var m = Pose.of(g);
         int count = settled ? 10 : GLYPHS;
         float speed = settled ? 0.35f + 0.8f * hover : 1.6f;
         for (int i = 0; i < count; i++) {
@@ -580,14 +591,14 @@ final class MendIqScreen extends Screen {
             float size = (settled ? 0.7f : 1.1f + r1) * (0.6f + 0.4f * (1 - life));
             int color = Theme.alpha(i % 3 == 0 ? 0xFFD8B5FF : i % 3 == 1 ? Theme.ACCENT_SOFT : 0xFFFFFFFF, a);
             char c = (char) ('a' + (i * 7 + (int) (life * 3)) % 26);
-            m.pushMatrix();
+            m.push();
             m.translate(x, y).scale(size, size);
-            g.drawText(font, OrderedText.styledForwardsVisitedString(String.valueOf(c), GLYPH), -3, -4, color, false);
-            m.popMatrix();
+            g.drawString(font, FormattedCharSequence.forward(String.valueOf(c), GLYPH), -3, -4, color, false);
+            m.pop();
         }
     }
 
-    private void drawRail(DrawContext g) {
+    private void drawRail(GuiGraphics g) {
         // Round only the outer corners: draw past the divider and clip it there.
         g.enableScissor((int) RAIL.x(), (int) RAIL.y(), (int) RAIL.right(), (int) RAIL.bottom());
         Draw.rounded(g, new Rect(RAIL.x(), RAIL.y(), RAIL.w() + 30, RAIL.h()), 15, Theme.white(0.025f));
@@ -601,7 +612,7 @@ final class MendIqScreen extends Screen {
     }
 
     // A thin Minecraft-style XP bar under the title, filled to the page's position.
-    private void drawXpBar(DrawContext g) {
+    private void drawXpBar(GuiGraphics g) {
         float w = 200, x = TOP_BAR.right() - 130 - w, y = TOP_BAR.centerY() - 2.5f;
         Draw.rounded(g, new Rect(x, y, w, 5), 2.5f, Theme.white(0.08f));
         float fill = (page.ordinal() + 1) / (float) Page.values().length;
@@ -609,7 +620,7 @@ final class MendIqScreen extends Screen {
         for (int i = 1; i < 10; i++) Draw.fill(g, x + w * i / 10f, y, 1, 5, 0x66000000);
     }
 
-    private static void caption(DrawContext g, String s, float x, float y) {
+    private static void caption(GuiGraphics g, String s, float x, float y) {
         for (int i = 0; i < s.length(); i++) {
             String c = String.valueOf(s.charAt(i));
             Draw.text(g, Fonts.Face.UI_BOLD, c, x, y, 11, Theme.CAPTION);
@@ -617,16 +628,16 @@ final class MendIqScreen extends Screen {
         }
     }
 
-    static void item(DrawContext g, ItemStack stack, float x, float y, float size) {
+    static void item(GuiGraphics g, ItemStack stack, float x, float y, float size) {
         if (Draw.alpha < 0.98f) return;
-        var m = g.getMatrices();
-        m.pushMatrix();
+        var m = Pose.of(g);
+        m.push();
         m.translate(x, y).scale(size / 16f, size / 16f);
-        g.drawItem(stack, 0, 0);
-        m.popMatrix();
+        g.renderItem(stack, 0, 0);
+        m.pop();
     }
 
-    private void drawSoundCard(DrawContext g) {
+    private void drawSoundCard(GuiGraphics g) {
         float x = SIDE.x() + 24, y = SIDE.y() + 26;
         caption(g, "HOW IT SOUNDS", x, y);
         String[] lines = {
@@ -655,25 +666,25 @@ final class MendIqScreen extends Screen {
         }
     }
 
-    private void drawPreview(DrawContext context) {
+    private void drawPreview(GuiGraphics context) {
         float gx = offsetX + (SIDE.x() + 12) * scale;
         float top = offsetY + (SIDE.y() + 40) * scale;
-        var m = context.getMatrices();
-        m.pushMatrix();
+        var m = Pose.of(context);
+        m.push();
         m.translate(offsetX, offsetY).scale(scale, scale);
         caption(context, "HUD PREVIEW", SIDE.x() + 24, SIDE.y() + 22);
         float invCaption = (top + (12 + preview.hudHeight() + 6) * previewScale - offsetY) / scale;
         caption(context, "INVENTORY PREVIEW", SIDE.x() + 24, invCaption);
-        m.popMatrix();
+        m.pop();
         if (!config.enabled) return;
-        m.pushMatrix();
+        m.push();
         m.translate(Math.round(gx), Math.round(top)).scale(previewScale, previewScale);
         preview.render(context, config, 0, 0);
-        m.popMatrix();
+        m.pop();
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubled) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
         if (closingAt >= 0) return true;
         if (uiAlpha() < 1f) {
             skipIntro();
@@ -695,7 +706,7 @@ final class MendIqScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(Click click, double offsetX, double offsetY) {
+    public boolean mouseDragged(MouseButtonEvent click, double offsetX, double offsetY) {
         double mx = dx(click.x()), my = dy(click.y());
         for (var widget : widgets) {
             if (widget.mouseDragged(mx, my)) return true;
@@ -704,23 +715,23 @@ final class MendIqScreen extends Screen {
     }
 
     @Override
-    public boolean mouseReleased(Click click) {
+    public boolean mouseReleased(MouseButtonEvent click) {
         double mx = dx(click.x()), my = dy(click.y());
         for (var widget : widgets) widget.mouseReleased(mx, my);
         return super.mouseReleased(click);
     }
 
     @Override
-    public boolean keyPressed(KeyInput input) {
+    public boolean keyPressed(KeyEvent input) {
         if (!binding) return super.keyPressed(input);
-        config.toggleKey = input.key() == InputUtil.GLFW_KEY_ESCAPE ? null : InputUtil.fromKeyCode(input).getTranslationKey();
+        config.toggleKey = input.key() == InputConstants.KEY_ESCAPE ? null : MendingInfoClient.keyName(input);
         binding = false;
         keyButton.label = keyLabel();
         return true;
     }
 
     @Override
-    public void close() {
+    public void onClose() {
         if (closingAt >= 0 || uiAlpha() < 1f) {
             // Second press (or closing during the intro): leave right away.
             finishClose();
@@ -729,13 +740,13 @@ final class MendIqScreen extends Screen {
         binding = false;
         closingAt = clock.getAsLong();
         countdownStep = -1;
-        client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.ITEM_BOOK_PUT, 1.0f, 0.9f));
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(dev.iqmend.ui.Sounds.holder(SoundEvents.BOOK_PUT), 1.0f, 0.9f));
     }
 
     private void finishClose() {
         config.save();
         lastPage = page;
-        client.setScreen(parent);
+        minecraft.setScreen(parent);
     }
 
     private final class RailItem extends Widget {
@@ -747,7 +758,7 @@ final class MendIqScreen extends Screen {
         }
 
         @Override
-        public void render(DrawContext g, double mx, double my, long now) {
+        public void render(GuiGraphics g, double mx, double my, long now) {
             float h = hover(mx, my, now);
             boolean selected = page == target;
             if (selected) {

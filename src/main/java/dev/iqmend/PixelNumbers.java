@@ -1,15 +1,17 @@
 package dev.iqmend;
 
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
+import dev.iqmend.compat.Pose;
+
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
 
 final class PixelNumbers {
     private static final int MAX_WIDTH = 18;
 
-    static void draw(DrawContext context, TextRenderer font, String value, int center, int y, int color, int parentPixels) {
-        int width = font.getWidth(value);
+    static void draw(GuiGraphics context, Font font, String value, int center, int y, int color, int parentPixels) {
+        int width = font.width(value);
         if (width <= MAX_WIDTH) {
-            context.drawCenteredTextWithShadow(font, value, center, y, color);
+            context.drawCenteredString(font, value, center, y, color);
             return;
         }
 
@@ -23,14 +25,14 @@ final class PixelNumbers {
         // Each font pixel still covers a whole number of display pixels at the smaller size.
         int left = center * parentPixels - width * textPixels / 2;
         int top = (y + 8) * parentPixels - 8 * textPixels;
-        var matrices = context.getMatrices();
-        matrices.pushMatrix();
+        var matrices = Pose.of(context);
+        matrices.push();
         try {
             matrices.translate(left / (float) parentPixels, top / (float) parentPixels)
                     .scale(textPixels / (float) parentPixels);
-            context.drawTextWithShadow(font, value, 0, 0, color);
+            context.drawString(font, value, 0, 0, color);
         } finally {
-            matrices.popMatrix();
+            matrices.pop();
         }
     }
 
@@ -46,7 +48,7 @@ final class PixelNumbers {
         return value.length() * 4;
     }
 
-    static void drawCompactLeft(DrawContext context, String value, int left, int y, int color) {
+    static void drawCompactLeft(GuiGraphics context, String value, int left, int y, int color) {
         int shadow = 0xFF000000 | ((color & 0xFCFCFC) >>> 2);
         for (int offset = 1; offset >= 0; offset--) {
             for (int i = 0; i < value.length(); i++) {

@@ -1,51 +1,66 @@
 package dev.iqmend.book;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.render.SpecialGuiElementRenderer;
-import net.minecraft.client.render.DiffuseLighting;
-import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.model.BookModel;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.RotationAxis;
+//? if >=1.21.6 {
+import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+//? if >=26.2 {
+/*import net.minecraft.client.renderer.SubmitNodeCollector;
+*///?} else {
+import net.minecraft.client.renderer.MultiBufferSource;
+//?}
 
 /** Same pose as the enchanting table screen's book, but pivoting on the middle of the element. */
-public final class MendBookRenderer extends SpecialGuiElementRenderer<MendBookState> {
-    public MendBookRenderer(VertexConsumerProvider.Immediate vertexConsumers) {
+public final class MendBookRenderer extends PictureInPictureRenderer<MendBookState> {
+    //? if >=26.2 {
+    /*public MendBookRenderer() {
+        super();
+    }
+    *///?} else {
+    public MendBookRenderer(MultiBufferSource.BufferSource vertexConsumers) {
         super(vertexConsumers);
     }
+    //?}
 
     @Override
-    public Class<MendBookState> getElementClass() {
+    public Class<MendBookState> getRenderStateClass() {
         return MendBookState.class;
     }
 
     @Override
-    protected void render(MendBookState state, MatrixStack matrices) {
-        MinecraftClient.getInstance().gameRenderer.getDiffuseLighting().setShaderLights(DiffuseLighting.Type.ENTITY_IN_UI);
-        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180));
-        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(25));
-        float open = state.open();
-        matrices.translate((1 - open) * 0.2f, (1 - open) * 0.1f, (1 - open) * 0.25f);
-        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-(1 - open) * 90 - 90));
-        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(180));
-        float flip = state.flip();
-        float left = MathHelper.clamp(MathHelper.fractionalPart(flip + 0.25f) * 1.6f - 0.3f, 0, 1);
-        float right = MathHelper.clamp(MathHelper.fractionalPart(flip + 0.75f) * 1.6f - 0.3f, 0, 1);
-        BookModel model = state.bookModel();
-        model.setAngles(new BookModel.BookModelState(0, left, right, open));
-        var buffer = vertexConsumers.getBuffer(model.getLayer(state.texture()));
-        model.render(matrices, buffer, 0xF000F0, OverlayTexture.DEFAULT_UV);
+    //? if >=26.2 {
+    /*protected void renderToTexture(MendBookState state, PoseStack matrices, SubmitNodeCollector collector) {
+        Minecraft.getInstance().gameRenderer.lighting().setupFor(Lighting.Entry.ENTITY_IN_UI);
+    *///?} else {
+    protected void renderToTexture(MendBookState state, PoseStack matrices) {
+        Minecraft.getInstance().gameRenderer.getLighting().setupFor(Lighting.Entry.ENTITY_IN_UI);
+    //?}
+        BookDraw.rotate(matrices, Axis.YP.rotationDegrees(180));
+        BookDraw.pose(matrices, state.open());
+        //? if >=26.2 {
+        /*BookDraw.submit(collector, state.bookModel(), state.texture(), matrices, state.open(), state.flip());
+        *///?} else {
+        BookDraw.setup(state.bookModel(), state.open(), state.flip());
+        var buffer = bufferSource.getBuffer(state.bookModel().renderType(state.texture()));
+        state.bookModel().renderToBuffer(matrices, buffer, 0xF000F0, OverlayTexture.NO_OVERLAY);
+        //?}
     }
 
     @Override
-    protected float getYOffset(int height, int windowScale) {
+    protected float getTranslateY(int height, int windowScale) {
         return height / 2f;
     }
 
     @Override
-    protected String getName() {
+    protected String getTextureLabel() {
         return "mend_iq_book";
     }
 }
+//?} else {
+/*/^* Not used before 1.21.6: the book is drawn straight into the GUI there. ^/
+final class MendBookRenderer {
+}
+*///?}

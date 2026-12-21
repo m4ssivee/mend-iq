@@ -1,15 +1,15 @@
 package dev.iqmend;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.Holder;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * Countdown sounds, auto stop and break warnings. Everything here only reads the player's own
@@ -20,7 +20,7 @@ public final class SmartMend {
     // Bottles fly and their orbs travel before they repair anything. Forget throws after two seconds.
     private static final int PENDING_TICKS = 40;
 
-    private static PlayerEntity owner;
+    private static Player owner;
     private static int deficit;
     private static int lastWornPoints;
     private static int pendingPoints;
@@ -32,7 +32,7 @@ public final class SmartMend {
 
     private SmartMend() {}
 
-    static void tick(MinecraftClient client) {
+    static void tick(Minecraft client) {
         ticks++;
         var player = client.player;
         if (player != owner) {
@@ -52,8 +52,8 @@ public final class SmartMend {
         int worn = 0;
         deficit = 0;
         for (int i = 0; i < MendingLoadout.SLOTS.length; i++) {
-            var stack = player.getEquippedStack(MendingLoadout.SLOTS[i]);
-            if (!stack.isDamageable()) {
+            var stack = player.getItemBySlot(MendingLoadout.SLOTS[i]);
+            if (!stack.isDamageableItem()) {
                 warned[i] = false;
                 continue;
             }
@@ -65,8 +65,8 @@ public final class SmartMend {
             }
             if (percent < config.breakWarningPercent) {
                 if (!warned[i] && config.breakWarning) {
-                    play(client, SoundEvents.BLOCK_NOTE_BLOCK_PLING, 0.5f, 1f);
-                    play(client, SoundEvents.BLOCK_NOTE_BLOCK_BASS, 0.5f, 1f);
+                    play(client, SoundEvents.NOTE_BLOCK_PLING, 0.5f, 1f);
+                    play(client, SoundEvents.NOTE_BLOCK_BASS, 0.5f, 1f);
                 }
                 warned[i] = true;
             } else if (percent >= config.breakWarningPercent + 2) {
@@ -78,7 +78,7 @@ public final class SmartMend {
         lastWornPoints = worn;
         if (ticks - lastThrowTick > PENDING_TICKS) pendingPoints = 0;
 
-        if (!client.options.useKey.isPressed()) {
+        if (!client.options.keyUse.isDown()) {
             armed = false;
             stopped = false;
         }
@@ -91,12 +91,12 @@ public final class SmartMend {
 
     static boolean lowDurability(ItemStack stack) {
         var config = MendingInfoClient.config;
-        return config.breakWarning && stack.isDamageable()
+        return config.breakWarning && stack.isDamageableItem()
                 && 100L * MendingPlan.remaining(stack) / stack.getMaxDamage() < config.breakWarningPercent;
     }
 
     /** Called from the client's use-item handler. Returns true to skip this click. */
-    public static boolean blockUse(MinecraftClient client) {
+    public static boolean blockUse(Minecraft client) {
         var config = MendingInfoClient.config;
         var player = client.player;
         if (config == null || !config.enabled || !config.autoStop || player == null || player != owner) return false;
@@ -105,14 +105,14 @@ public final class SmartMend {
         if (!armed || bottlesLeft() > 0) return false;
         if (!stopped) {
             stopped = true;
-            client.inGameHud.setOverlayMessage(Text.literal("Mend done").formatted(Formatting.GREEN), false);
+            client.gui.setOverlayMessage(Component.literal("Mend done").withStyle(ChatFormatting.GREEN), false);
         }
         return true;
     }
 
     /** Called when the client actually uses an item. */
-    public static void onUse(MinecraftClient client, ItemStack stack) {
-        if (!stack.isOf(Items.EXPERIENCE_BOTTLE)) return;
+    public static void onUse(Minecraft client, ItemStack stack) {
+        if (!stack.is(Items.EXPERIENCE_BOTTLE)) return;
         var config = MendingInfoClient.config;
         if (config == null || !config.enabled || client.player != owner) return;
         int left = bottlesLeft();
@@ -122,35 +122,35 @@ public final class SmartMend {
         if (config.sounds && left > 0) countdown(client, left);
     }
 
-    private static void countdown(MinecraftClient client, int left) {
+    private static void countdown(Minecraft client, int left) {
         switch (left) {
-            case 3 -> play(client, SoundEvents.BLOCK_NOTE_BLOCK_BIT, 1.5f, 1f);      // TIK
-            case 2 -> play(client, SoundEvents.BLOCK_NOTE_BLOCK_BIT, 1.0f, 1f);      // TUK
+            case 3 -> play(client, SoundEvents.NOTE_BLOCK_BIT, 1.5f, 1f);      // TIK
+            case 2 -> play(client, SoundEvents.NOTE_BLOCK_BIT, 1.0f, 1f);      // TUK
             case 1 -> {                                                             // TUUUKK
-                play(client, SoundEvents.BLOCK_NOTE_BLOCK_BIT, 0.5f, 1f);
-                play(client, SoundEvents.BLOCK_NOTE_BLOCK_BASS, 0.5f, 1f);
-                play(client, SoundEvents.BLOCK_NOTE_BLOCK_BASEDRUM, 0.6f, 0.8f);
+                play(client, SoundEvents.NOTE_BLOCK_BIT, 0.5f, 1f);
+                play(client, SoundEvents.NOTE_BLOCK_BASS, 0.5f, 1f);
+                play(client, SoundEvents.NOTE_BLOCK_BASEDRUM, 0.6f, 0.8f);
             }
             default -> {
                 // Higher and lighter far from the target, deeper as the last bottles get close.
                 float closeness = Math.min(left - 4, 12) / 12f;
-                play(client, SoundEvents.BLOCK_NOTE_BLOCK_HAT, 0.9f + 0.9f * closeness, 0.8f);
+                play(client, SoundEvents.NOTE_BLOCK_HAT, 0.9f + 0.9f * closeness, 0.8f);
             }
         }
     }
 
-    static void preview(MinecraftClient client, int left) {
+    static void preview(Minecraft client, int left) {
         countdown(client, left);
     }
 
-    private static boolean holdingBottle(PlayerEntity player) {
-        return player.getMainHandStack().isOf(Items.EXPERIENCE_BOTTLE)
-                || player.getOffHandStack().isOf(Items.EXPERIENCE_BOTTLE);
+    private static boolean holdingBottle(Player player) {
+        return player.getMainHandItem().is(Items.EXPERIENCE_BOTTLE)
+                || player.getOffhandItem().is(Items.EXPERIENCE_BOTTLE);
     }
 
-    private static void play(MinecraftClient client, RegistryEntry<SoundEvent> sound, float pitch, float volume) {
+    private static void play(Minecraft client, Holder<SoundEvent> sound, float pitch, float volume) {
         float level = MendingInfoClient.config.soundVolume / 100f * volume;
         if (level <= 0) return;
-        client.getSoundManager().play(PositionedSoundInstance.ui(sound.value(), pitch, level));
+        client.getSoundManager().play(SimpleSoundInstance.forUI(dev.iqmend.ui.Sounds.holder(sound.value()), pitch, level));
     }
 }

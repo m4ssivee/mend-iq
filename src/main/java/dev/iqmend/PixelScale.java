@@ -1,13 +1,14 @@
 package dev.iqmend;
 
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
+import dev.iqmend.compat.Pose;
 import org.joml.Matrix3x2f;
 
 final class PixelScale {
     static final int AUTO = 0;
 
-    static int maximum(MinecraftClient client) {
-        return client.getWindow().calculateScaleFactor(AUTO, client.options.getForceUnicodeFont().getValue());
+    static int maximum(Minecraft client) {
+        return client.getWindow().calculateScale(AUTO, client.options.forceUnicodeFont().get());
     }
 
     static int resolve(int setting, int automatic, int maximum) {
@@ -23,7 +24,8 @@ final class PixelScale {
         return Math.clamp(density(parentPixels, percent), 1, parentPixels);
     }
 
-    static float pixelsPerUnit(Matrix3x2f pose, int guiPixels) {
+    static float pixelsPerUnit(Pose p, int guiPixels) {
+        Matrix3x2f pose = p.matrix();
         return (float) Math.hypot(pose.m00(), pose.m01()) * guiPixels;
     }
 
@@ -32,13 +34,14 @@ final class PixelScale {
         return Math.clamp(Math.round(screenPixels * bottlePixels / parentPixels), 1, maximum);
     }
 
-    static void alignToScreen(Matrix3x2f pose, int guiPixels, int density) {
+    static void alignToScreen(Pose p, int guiPixels, int density) {
+        Matrix3x2f pose = p.matrix();
         float width = (float) Math.hypot(pose.m00(), pose.m01());
         float height = (float) Math.hypot(pose.m10(), pose.m11());
         if (width <= 0 || height <= 0) return;
         float units = density / (float) guiPixels;
-        pose.scale(units / width, units / height);
-        pose.setTranslation(Math.round(pose.m20() * guiPixels) / (float) guiPixels,
+        p.scale(units / width, units / height);
+        p.setTranslation(Math.round(pose.m20() * guiPixels) / (float) guiPixels,
                 Math.round(pose.m21() * guiPixels) / (float) guiPixels);
     }
 

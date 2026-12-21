@@ -1,12 +1,11 @@
-plugins {
-    id 'fabric-loom' version '1.16.3'
-}
-
-version = '1.0.0+1.21.11'
-base.archivesName = 'mend-iq'
-
+// Shared build script for every Stonecutter node (versions/<mc>/). 1.21.x: remap Loom + Mojang mappings;
+// 26.x is unobfuscated: no-remap Loom, no mappings.
 repositories {
-    mavenCentral()
+    maven {
+        name = 'MojangLibrariesFirst'
+        url = 'https://libraries.minecraft.net/'
+        metadataSources { artifact() }
+    }
     maven {
         name = 'Modrinth'
         url = 'https://api.modrinth.com/maven'
@@ -14,43 +13,106 @@ repositories {
     }
 }
 
+def mc = stonecutter.current.version
+boolean unobf = stonecutter.current.parsed >= '26.1'
+apply plugin: unobf ? 'net.fabricmc.fabric-loom' : 'net.fabricmc.fabric-loom-remap'
+
+int javaVer = (project.java_version as String).toInteger()
+version = "${project.mod_version}+${mc}"
+group = project.maven_group
+base { archivesName = project.archives_base_name }
+
+stonecutter.replacements.regex(unobf) {
+    replace('\\bGuiGraphics\\b', 'GuiGraphicsExtractor', '\\bGuiGraphicsExtractor\\b', 'GuiGraphics')
+}
+stonecutter.replacements.regex(stonecutter.current.parsed < '1.21.11') {
+    replace('\\bIdentifier\\b', 'ResourceLocation', '\\bResourceLocation\\b', 'Identifier')
+}
+stonecutter.replacements.string(stonecutter.current.parsed < '1.21.11') {
+    replace('net.minecraft.util.Util;', 'net.minecraft.Util;')
+    replace('net.minecraft.util.Util.', 'net.minecraft.Util.')
+    replace('net.minecraft.client.model.object.book.BookModel', 'net.minecraft.client.model.BookModel')
+}
+stonecutter.replacements.regex(stonecutter.current.parsed < '1.21.5') {
+    replace('\\.getNonEquipmentItems\\(\\)', '.items', '(?!)', '')
+}
+// Before 1.21.9 there are no input event records: the compat look-alikes stand in.
+stonecutter.replacements.string(stonecutter.current.parsed < '1.21.9') {
+    replace('net.minecraft.client.input.', 'dev.iqmend.compat.input.')
+}
+
 dependencies {
-    minecraft 'com.mojang:minecraft:1.21.11'
-    mappings 'net.fabricmc:yarn:1.21.11+build.6:v2'
-    modImplementation 'net.fabricmc:fabric-loader:0.19.3'
-    modImplementation 'net.fabricmc.fabric-api:fabric-api:0.141.5+1.21.11'
-    modCompileOnly('maven.modrinth:modmenu:17.0.0') { transitive = false }
-    if (providers.gradleProperty('clientQa').isPresent()) {
-        modLocalRuntime('maven.modrinth:modmenu:17.0.0') { transitive = false }
+    minecraft "com.mojang:minecraft:${mc}"
+    if (unobf) {
+        implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+        implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+        compileOnly("maven.modrinth:modmenu:${project.modmenu_version}") { transitive = false }
+    } else {
+        mappings loom.officialMojangMappings()
+        modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+        modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+        modCompileOnly("maven.modrinth:modmenu:${project.modmenu_version}") { transitive = false }
     }
 }
 
-if (providers.gradleProperty('clientQa').isPresent()) {
-    fabricApi {
-        configureTests {
-            createSourceSet = true
-            modId = 'iq-mend-tests'
-            enableClientGameTests = true
-            enableGameTests = false
-        }
-    }
-    tasks.named('runClientGameTest', JavaExec) {
-        environment 'ALSOFT_DRIVERS', 'null'
-    }
-}
-
-processResources {
-    inputs.property 'version', project.version
-    filesMatching('fabric.mod.json') {
-        expand version: project.version
-    }
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(javaVer)
+    sourceCompatibility = JavaVersion.toVersion(javaVer)
+    targetCompatibility = JavaVersion.toVersion(javaVer)
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.release = 21
+    options.release = javaVer
     options.encoding = 'UTF-8'
 }
 
+// 26.x moved the GUI render states into renderer.state.gui.
+stonecutter.replacements.string(unobf) {
+    replace('net.minecraft.client.gui.render.state.', 'net.minecraft.client.renderer.state.gui.')
+}
+stonecutter.replacements.regex(unobf) {
+    replace('\\.drawString\\(', '.text(', '(?!)', '')
+    replace('\\.drawCenteredString\\(', '.centeredText(', '(?!)', '')
+    replace('\\.renderFakeItem\\(', '.fakeItem(', '(?!)', '')
+    replace('\\.renderItemDecorations\\(', '.itemDecorations(', '(?!)', '')
+    replace('context\\.renderItem\\(', 'context.item(', '(?!)', '')
+    replace('g\\.renderItem\\(', 'g.item(', '(?!)', '')
+    replace('public\\ void\\ render\\(GuiGraphics\\ context,\\ int\\ mouseX', 'public void extractRenderState(GuiGraphicsExtractor context, int mouseX', '(?!)', '')
+    replace('super\\.render\\(context,\\ mouseX', 'super.extractRenderState(context, mouseX', '(?!)', '')
+    replace('public\\ void\\ renderBackground\\(GuiGraphics', 'public void extractBackground(GuiGraphicsExtractor', '(?!)', '')
+    replace('renderPanorama\\(context', 'extractPanorama(context', '(?!)', '')
+    replace('renderBlurredBackground\\(context\\)', 'extractBlurredBackground(context)', '(?!)', '')
+}
+
+// 26.2 moved the open screen and overlay into Minecraft.gui, and dyes into Items.DYE.
+stonecutter.replacements.regex(stonecutter.current.parsed >= '26.2') {
+    replace('minecraft\\.setScreen\\(', 'minecraft.gui.setScreen(', '(?!)', '')
+    replace('client\\.screen\\ ', 'client.gui.screen() ', '(?!)', '')
+    replace('client\\.getOverlay\\(\\)', 'client.gui.overlay()', '(?!)', '')
+    replace('client\\.gui\\.setOverlayMessage\\(', 'client.gui.hud.setOverlayMessage(', '(?!)', '')
+    replace('Items\\.ORANGE_DYE', 'Items.DYE.pick(net.minecraft.world.item.DyeColor.ORANGE)', '(?!)', '')
+}
+
+// Mixins that only exist on some versions.
+def clientMixins = ['InventoryScreenMixin', 'HandledScreenMixin', 'SpriteContentsAccessor', 'KeyboardMixin', 'MinecraftClientMixin']
+if (stonecutter.current.parsed >= '1.21.6') clientMixins += 'DrawContextAccessor'
+
+processResources {
+    def props = [version: project.version, mc: mc, java: javaVer, loader_min: project.loader_min,
+                 client_mixins: clientMixins.collect { '"' + it + '"' }.join(', ')]
+    inputs.properties props
+    filesMatching(['fabric.mod.json', '*.mixins.json']) { expand props }
+}
+
 jar {
-    from('LICENSE') { rename { 'LICENSE_iq_mend' } }
+    from(rootProject.file('LICENSE')) { rename { 'LICENSE_iq_mend' } }
+    exclude 'dev/iqmend/SelfTest*'
+}
+
+// Dev smoke test: ./gradlew :<ver>:runClient -Pselftest (world "selftest" in run/saves).
+if (project.hasProperty('selftest')) {
+    loom.runs.client {
+        vmArg '-Diqmend.selftest=true'
+        programArgs '--quickPlaySingleplayer', 'selftest', '--width', '1280', '--height', '720'
+    }
 }

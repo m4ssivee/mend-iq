@@ -1,9 +1,10 @@
 package dev.iqmend;
 
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.Identifier;
+import dev.iqmend.compat.Pose;
+
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 
 /** Small HUD animations: bottle counts that bounce, a sparkle when a piece is mended, cracks when it's about to break. */
 final class HudFx {
@@ -47,14 +48,14 @@ final class HudFx {
     }
 
     /** Pushes a bounce and size boost around the bottle estimate; pop the matrix afterwards. */
-    static void pushBottle(DrawContext context, int slot, int count, float centerX, float bottom) {
+    static void pushBottle(GuiGraphics context, int slot, int count, float centerX, float bottom) {
         long now = System.currentTimeMillis();
         float p = Math.min(1f, (now - bounceAt[slot]) / (float) BOUNCE_MS);
         float arc = p < 1f ? (float) Math.sin(p * Math.PI) : 0f;
         float scale = 1f + 0.22f * arc;
         if (count > 0 && count <= 3) scale += 0.18f + 0.05f * (float) Math.sin(now / 140.0);
-        var m = context.getMatrices();
-        m.pushMatrix();
+        var m = Pose.of(context);
+        m.push();
         m.translate(centerX, bottom - 5 * arc);
         m.scale(scale, scale);
         m.translate(-centerX, -bottom);
@@ -70,7 +71,7 @@ final class HudFx {
     }
 
     /** Green XP sparkles rising out of a slot that was just mended. */
-    static void drawComplete(DrawContext context, int slot, int slotLeft, int top, int height) {
+    static void drawComplete(GuiGraphics context, int slot, int slotLeft, int top, int height) {
         float p = (System.currentTimeMillis() - completeAt[slot]) / (float) COMPLETE_MS;
         if (p <= 0f || p >= 1f) return;
         float fade = 1 - p;
@@ -102,9 +103,9 @@ final class HudFx {
     }
 
     /** Block-breaking cracks over the item, deeper as durability drops. */
-    static void drawCracks(DrawContext context, ItemStack stack, int x, int y) {
+    static void drawCracks(GuiGraphics context, ItemStack stack, int x, int y) {
         int stage = Math.clamp(3 + Math.round((1f - lowFraction(stack)) * 6), 0, 9);
-        var texture = Identifier.ofVanilla("textures/block/destroy_stage_" + stage + ".png");
-        context.drawTexture(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, 0, 16, 16, 16, 16, 16, 16, 0xD0FFFFFF);
+        var texture = Identifier.withDefaultNamespace("textures/block/destroy_stage_" + stage + ".png");
+        dev.iqmend.compat.Gui2D.blit(context, texture, x, y, 0, 0, 16, 16, 16, 16, 16, 16, 0xD0FFFFFF);
     }
 }
