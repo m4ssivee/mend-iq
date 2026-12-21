@@ -23,8 +23,4 @@ Mend IQ never throws bottles for you. Auto stop only skips your own right click 
 
 The project uses [Stonecutter](https://stonecutter.kikugie.dev/) for one source tree across all versions. Gradle runs on JDK 25, and the 1.21.x builds also need JDK 21. Run `./gradlew chiseledBuild`; one JAR per Minecraft version ends up in `build/libs/all`. A single version builds with `./gradlew :1.21.11:build`.
 
-## Credits
-
-Based on [Disproven's Mend IQ](https://github.com/disprovengit/mend-iq), released under the MIT License. The bottle math, HUD and settings come from that project. Smart mend features by m4ssivee.
-
-Available under the [MIT License](LICENSE).
+<sub>Based on [Mend IQ](https://github.com/disprovengit/mend-iq) by Disproven (MIT).</sub>
