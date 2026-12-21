@@ -55,8 +55,10 @@ final class MendingConfig {
     int highlightOpacity = 29;
     List<Integer> priorityColors = DEFAULT_PRIORITY;
     int hudGuiScale = PixelScale.AUTO;
-    int hudBottleGuiScale = 1;
-    int inventoryBottleGuiScale = 1;
+    int hudBottleGuiScale = PixelScale.AUTO;
+    int inventoryBottleGuiScale = PixelScale.AUTO;
+    // Missing in configs saved before bottle sizes defaulted to Auto (they were 1 then).
+    Boolean autoBottleDefaults = true;
     private Integer hudScale;
     private Integer bottleScale;
     private Integer inventoryBottleScale;
@@ -126,6 +128,11 @@ final class MendingConfig {
                     }
                     config.bands = validBands(config.bands) ? List.copyOf(config.bands) : DEFAULT_BANDS;
                     if (config.customColors == null) config.customColors = !config.bands.equals(DEFAULT_BANDS);
+                    if (config.autoBottleDefaults == null) {
+                        if (config.hudBottleGuiScale == 1) config.hudBottleGuiScale = PixelScale.AUTO;
+                        if (config.inventoryBottleGuiScale == 1) config.inventoryBottleGuiScale = PixelScale.AUTO;
+                        config.autoBottleDefaults = true;
+                    }
                     return config;
                 }
             } catch (IOException | RuntimeException e) {
